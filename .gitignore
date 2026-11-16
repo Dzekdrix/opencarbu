@@ -15,3 +15,6 @@
 keystore.properties
 *.apk
 *.aab
+
+# Python bytecode (tools/birds)
+__pycache__/
