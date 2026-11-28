@@ -84,9 +84,12 @@ fun InfoContent(state: UiState) {
     Source(R.string.info_src_osm_title, R.string.info_src_osm_body, "https://www.openstreetmap.org/copyright")
     Source(R.string.info_src_names_title, R.string.info_src_names_body, "https://www.data.gouv.fr/datasets/6a0f63071a36d728807f9026/")
     Source(R.string.info_src_birds_title, R.string.info_src_birds_body, "https://www.wikidata.org")
+    // The study behind the bird's flying time (BirdFlight): speed from body mass.
+    Source(R.string.info_src_flight_title, R.string.info_src_flight_body, "https://doi.org/10.1371/journal.pbio.0050197")
     Source(R.string.info_src_geocoder_title, R.string.info_src_geocoder_body, "https://geoservices.ign.fr/geocodage")
     Source(R.string.info_src_routing_title, R.string.info_src_routing_body, "https://routing.openstreetmap.de/about.html")
     Source(R.string.info_src_icon_title, R.string.info_src_icon_body, "https://www.svgrepo.com/svg/243740/duck")
+    Source(R.string.info_src_symbols_title, R.string.info_src_symbols_body, "https://fonts.google.com/icons")
     Source(R.string.info_src_engine_title, R.string.info_src_engine_body, "https://maplibre.org")
     Source(R.string.info_src_app_title, R.string.info_src_app_body, "https://www.gnu.org/licenses/agpl-3.0.html")
 

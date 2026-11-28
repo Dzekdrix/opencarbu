@@ -3,6 +3,7 @@ package fr.opencarbu.ui
 import fr.opencarbu.domain.model.FeedTiming
 import fr.opencarbu.data.FeedSnapshot
 import fr.opencarbu.domain.birds.Bird
+import fr.opencarbu.domain.favorites.FavoriteRefuel
 import fr.opencarbu.domain.model.BoundingBox
 import fr.opencarbu.domain.model.DataSettings
 import fr.opencarbu.domain.model.FuelType
@@ -63,6 +64,10 @@ data class UiState(
     val routingTiming: FeedTiming? = null,
     /** When the background job last ran to the end (epoch millis), null if never. */
     val backgroundLastRefreshMillis: Long? = null,
+    /** Whether that run downloaded the prices (false: they were already recent), null if unknown. */
+    val backgroundLastDownloaded: Boolean? = null,
+    /** The fuels of stations the user saved as "favourite refuels" (heart on the station sheet). */
+    val favorites: Set<FavoriteRefuel> = emptySet(),
     /** The station whose sheet is open, or null. */
     val selectedStationId: Long? = null,
     /**

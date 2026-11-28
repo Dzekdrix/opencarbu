@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import fr.opencarbu.domain.history.BackgroundRefreshRule
 import fr.opencarbu.domain.model.HistorySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,9 +53,6 @@ class DailyRefreshJobService : JobService() {
         /** The job may run in the last six hours of each 24: more room for the system to batch wake-ups. */
         private const val FLEX_MILLIS = 6L * 60 * 60 * 1000
 
-        /** Data younger than this is not downloaded again (the app was opened, or the job ran, recently). */
-        private const val SKIP_IF_YOUNGER_MILLIS = 12L * 60 * 60 * 1000
-
         /** Makes the scheduled job match [settings]: scheduled, changed or cancelled. Cheap to call often. */
         fun apply(context: Context, settings: HistorySettings) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
@@ -75,6 +73,7 @@ class DailyRefreshJobService : JobService() {
         }
 
         private const val KEY_LAST_REFRESH = "background_last_refresh_at"
+        private const val KEY_LAST_DOWNLOADED = "background_last_downloaded"
 
         /**
          * When the background job last ran to the end (prices downloaded, or already recent enough), null if
@@ -82,6 +81,15 @@ class DailyRefreshJobService : JobService() {
          */
         fun lastRefreshMillis(context: Context): Long? =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE).getLong(KEY_LAST_REFRESH, 0L).takeIf { it > 0L }
+
+        /**
+         * What the last run did: true = it downloaded the prices, false = they were already recent (see
+         * [BackgroundRefreshRule]), null = unknown (runs of versions that did not record it, or never run).
+         */
+        fun lastRunDownloaded(context: Context): Boolean? {
+            val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            return if (prefs.contains(KEY_LAST_DOWNLOADED)) prefs.getBoolean(KEY_LAST_DOWNLOADED, false) else null
+        }
 
         /** Downloads the prices (unless recent) and records their changes. Blocking. */
         private fun refresh(context: Context) {
@@ -93,8 +101,10 @@ class DailyRefreshJobService : JobService() {
                 parser = MoshiFeedParser,
                 clock = System::currentTimeMillis,
             )
-            val recent = cacheFile.isFile && System.currentTimeMillis() - cacheFile.lastModified() < SKIP_IF_YOUNGER_MILLIS
-            if (!recent) {
+            // The cache file's date is when the prices were last downloaded, by the app or by this job.
+            val fetchedAt = if (cacheFile.isFile) cacheFile.lastModified().takeIf { it > 0L } else null
+            val download = BackgroundRefreshRule.shouldDownload(fetchedAt, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+            if (download) {
                 val snapshot = repository.refresh()
                 val settings = HistorySettingsPreference.read(prefs)
                 if (settings.historyEnabled) {
@@ -102,7 +112,8 @@ class DailyRefreshJobService : JobService() {
                 }
             }
             // Reached only when nothing failed (a failure throws before): the job did its work.
-            prefs.edit().putLong(KEY_LAST_REFRESH, System.currentTimeMillis()).apply()
+            prefs.edit().putLong(KEY_LAST_REFRESH, System.currentTimeMillis()).putBoolean(KEY_LAST_DOWNLOADED, download)
+                .commit() // not apply(): the process may be ended as soon as the job reports it is finished
         }
     }
 }

@@ -106,7 +106,7 @@ d'ancienneté de prix et de rupture que les points : la fiche et la carte ne se 
   La liste complète (tous les oiseaux ayant un nom français) est générée depuis Wikidata (CC0) par
   `tools/birds/build_birds.py` (requête dans `birds.sparql`) ; le fichier du dépôt est au départ une petite liste écrite à la main.
   La même ligne indique aussi le temps que mettrait cet oiseau (« · 5 min »). `BirdFlight` estime la vitesse de chaque
-  oiseau à partir de sa masse avec la loi allométrique d'Alerstam et al. 2007 (PLoS Biology 5(8) : e197) :
+  oiseau à partir de sa masse avec la loi allométrique d'Alerstam et al. 2007 (PLoS Biology 5(8) : e197, citée dans Infos > Sources) :
   vitesse = 15,9 × masse^0,13 (m/s, kg), bornée à la plage observée 8–23 m/s ; un oiseau dont la masse est inconnue vole
   à 40 km/h (la liste livrée a une masse pour 4 353 de ses 11 334 oiseaux). Les masses forment la sixième colonne facultative (en grammes) de `birds.tsv`, récupérée sur Wikidata
   (propriété P2067) par une seconde requête (`birds_mass.sparql`) ; `build_birds.py --mass-input` accepte un export de
@@ -164,6 +164,29 @@ gardent leur distance routière et un avis indique que le reste est à vol d'ois
 route est désactivée ou la requête échoue, les distances à vol d'oiseau sont conservées et un avis le signale.
 Toucher une ligne ferme la page et ouvre la station (`onNearestChosen`). Les parties pures sont testées.
 
+## Ravitaillements en favoris
+
+Sur la fiche station, le nom de chaque carburant porte un petit cœur en haut à droite (Material Symbols « heart plus »,
+au trait, quand le carburant n'est pas en favori ; « heart smile », plein, couleur du thème, quand il l'est ; vector
+drawables dans `res/drawable`, Apache 2.0, crédités dans Infos). Le toucher ajoute ou retire ce carburant *de cette
+station* (`FavoriteRefuel(stationId, fuel)`, `MainViewModel.toggleFavorite`). Le cœur prend peu de place dans la ligne
+mais a une zone tactile de 36 dp. Les favoris sont enregistrés dans les préférences `settings` sous forme d'ensemble de
+textes (`FavoritesPreference`, clé `favorite_refuels`, un `"1000001:DIESEL"` par favori : le carburant par son nom,
+jamais par sa position) ; « tout rétablir » n'y touche pas.
+
+Un bouton rond portant le cœur Material Symbols « favorite », sous le bouton des stations les plus proches (le bouton de
+position est descendu d'un cran), ouvre `ui/favorites/FavoritesPage`, intitulée « Ravitaillements en favoris ». Ses
+lignes sont présentées comme celles des stations les plus proches (nom, ville, carburant, distance ; prix, coût du
+plein, du trajet et total) et construites par `FavoriteRefuels.entries` (pur, testé) : les plus proches d'abord, avec la
+même source de distance (distances routières par requêtes OSRM `table` par groupes de 50 quand l'option est activée,
+`RoadDistanceCache` partagé, sinon à vol d'oiseau ; chaque station n'est demandée qu'une fois même si deux de ses
+carburants sont en favoris, `FavoriteRefuels.stationsToRoute`). Un favori dont le carburant n'a plus de prix (plus vendu,
+en rupture, ou station disparue du flux) garde sa ligne, avec « Indisponible » à la place du prix et des coûts. Le bouton
+fonctionne sans position : les lignes sont alors classées par ville, avec le seul coût du plein et un avis. Toucher une
+ligne ferme la page, passe la carte sur ce carburant et ouvre la station (zoom si elle est loin, comme pour la liste des
+plus proches, `onFavoriteChosen`) ; le cœur en bout de ligne retire le favori après confirmation (seul moyen de retirer
+un carburant qui n'apparaît plus sur la fiche).
+
 ## Comportement de la carte autour de la fiche station, et chargement
 
 - **Fiche et caméra** : à l'ouverture d'une fiche, `StationSheet` signale l'ordonnée de son bord haut
@@ -197,7 +220,7 @@ lue d'un coup pour décider de ce qui a changé). La conservation est un réglag
 les lignes plus anciennes sont supprimées, mais chaque série garde sa dernière ligne, le prix en vigueur. L'enregistrement a
 lieu après chaque téléchargement réussi (`MainViewModel.recordHistory` ; une erreur de stockage est silencieuse, elle ne
 ressemble jamais à un téléchargement raté) et à l'activation de l'historique (à partir des prix déjà présents). La fiche
-station affiche `PriceHistorySection` : une courbe en escalier dessinée sur un Canvas, avec un rond plein sur chaque prix enregistré (pas sur les points de début et de fin de la fenêtre) ; toucher un rond ouvre une petite bulle (prix et date, couleur de thème `surfaceContainerHighest` avec une ombre ; l'infobulle système ne peut pas s'ancrer sur un point) et toucher ailleurs la ferme, pour le carburant sélectionné (30
+station affiche `PriceHistorySection` : une courbe en escalier dessinée sur un Canvas, avec un rond plein sur chaque prix enregistré (pas sur les points de début et de fin de la fenêtre) ; toucher n'importe où dans le graphique trace un trait vertical depuis ce point et ouvre une petite bulle avec le prix du palier horizontal que ce trait traverse et la période où ce prix était en vigueur (« Du … au … », « Depuis le … », « Jusqu'au … » quand il a été fixé avant la période affichée, ou « Toute la période » ; `PriceHistoryRules.stepAt`, pur et testé) ; glisser le doigt de côté déplace le trait (un geste vertical fait toujours défiler la fiche) et toucher à nouveau le trait le ferme (bulle de couleur de thème `surfaceContainerHighest` avec une ombre ; l'infobulle système ne peut pas s'ancrer sur un point), pour le carburant sélectionné (30
 jours, 3 mois, 1 an, tout), construite par `PriceHistoryRules.curve`. Les paramètres montrent l'espace utilisé et un
 bouton d'effacement (« tout rétablir » garde les données, il ne fait que désactiver les réglages). Avec un téléchargement
 par jour, un prix changé deux fois dans la journée n'est vu qu'une fois.
@@ -238,12 +261,15 @@ transférer sur un nouveau téléphone ou le donner à un ami. Fonctionne que l'
 service ne tourne en permanence : une tâche périodique `JobScheduler` (période 24 h, souplesse 6 h, pour qu'Android la
 regroupe avec d'autres réveils), exigeant un réseau non facturé à l'usage (Wi-Fi ; un réglage autorise tout réseau) et une
 batterie pas faible, conservée après un redémarrage (`RECEIVE_BOOT_COMPLETED`, sans demande à l'utilisateur). Elle saute le
-téléchargement si le cache a moins de 12 h (l'application a été ouverte), sinon télécharge le flux dans le même fichier de
+téléchargement si les prix du téléphone (date du fichier de cache : téléchargés par l'application à son ouverture, ou par
+la tâche) ont été téléchargés le même jour calendaire, ou il y a moins de 12 h, ce qui couvre la nuit
+(`BackgroundRefreshRule`, pur et testé ; une date dans le futur n'est pas crue), sinon télécharge le flux dans le même fichier de
 cache et enregistre les changements si l'historique est activé. Une tâche qui échoue ou que le système arrête est
 relancée plus tard. Android peut la retarder (économie d'énergie, application rarement utilisée) ; elle ne s'exécute pas
 si l'application a été forcée à s'arrêter. Chaque exécution menée à son terme (prix téléchargés, ou saut car les données
-étaient récentes) enregistre sa date dans les préférences `settings` (`DailyRefreshJobService.lastRefreshMillis`) ; les
-paramètres l'affichent sous le titre de la section (« Dernière actualisation des prix en arrière-plan le … »), en rouge
+étaient récentes) enregistre sa date dans les préférences `settings` (`DailyRefreshJobService.lastRefreshMillis`), et si elle a
+téléchargé (`lastRunDownloaded`) ; les paramètres affichent les deux sous le titre de la section (« Dernière exécution en
+arrière-plan le … : prix téléchargés » ou « … : prix déjà à jour, rien téléchargé »), en rouge
 quand l'option est activée et que la date a plus d'un jour, pour voir d'un coup d'œil si Android exécute vraiment la
 tâche. Elle est relue à chaque ouverture de l'application ; rien n'est affiché avant la première exécution.
 
@@ -275,7 +301,7 @@ menu à deux pages (`ui/menu`), affichées en plein écran par-dessus la carte ;
 
 - **Infos** : nombre de stations chargées, date de téléchargement, sources et licences (data.economie.gouv.fr —
   Licence Ouverte 2.0 ; OpenFreeMap / OpenMapTiles ; OpenStreetMap — ODbL ; MapLibre — BSD ; OpenCarbu —
-  AGPLv3). Un appui sur une source ouvre son site (les sources incluent le canard de l'icône : SVG Repo, CC0). Sous les sources, une section **Performances** : pour le flux des
+  AGPLv3). Un appui sur une source ouvre son site (les sources incluent le canard de l'icône : SVG Repo, CC0 ; les icônes de cœur : Material Symbols, Apache 2.0 ; et l'étude derrière le temps de vol de l'oiseau : Alerstam et al. 2007, avec le lien de son DOI). Sous les sources, une section **Performances** : pour le flux des
   prix et celui des noms, la durée du dernier téléchargement réussi (`FeedTiming` : temps de réponse du serveur = requête
   envoyée jusqu'aux en-têtes reçus, et durée totale jusqu'au dernier octet écrit ; mesurées par
   `OkHttpFeedDownloader.onTimed`, conservées dans les préférences `settings` par `FeedTimingPreference`, donc gardées après

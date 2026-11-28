@@ -102,7 +102,7 @@ price-age and shortage rules as the dots, so the sheet and the map never disagre
   French name) is generated from Wikidata (CC0) by `tools/birds/build_birds.py` (query in `birds.sparql`); the file
   in the repository starts as a small hand-written list.
   The same line also gives how long that bird would take ("· 5 min"). `BirdFlight` estimates each bird's speed from its
-  body mass with the allometric law of Alerstam et al. 2007 (PLoS Biology 5(8): e197): speed = 15.9 × mass^0.13
+  body mass with the allometric law of Alerstam et al. 2007 (PLoS Biology 5(8): e197, cited in Info > Sources): speed = 15.9 × mass^0.13
   (m/s, kg), kept within the observed 8–23 m/s; a bird without a known mass flies at 40 km/h (the shipped list has a mass for 4,353 of its 11,334 birds). The masses are the
   optional sixth column (grams) of `birds.tsv`, fetched from Wikidata (property P2067) by a second query
   (`birds_mass.sparql`); `build_birds.py --mass-input` accepts an export of that query. It is an estimate of a
@@ -155,6 +155,28 @@ answered keep their road distance and a notice says the rest is in a straight li
 the list first shows straight-line distances. Road distances are cached per station id (`domain/nearest/RoadDistanceCache`, held by the ViewModel, so it survives closing the page): reopening within 100 m of the position they were computed from (and with the same server) shows them at once with no request, and only stations not yet known are asked for; moving further, or changing the server, forgets them. If road distance is off or the request fails, straight-line distances are kept and a
 notice says so. Tapping a row closes the page and opens the station (`onNearestChosen`). Pure parts are unit-tested.
 
+## Favourite refuels
+
+On the station sheet, each fuel name carries a small heart at its top right (Material Symbols "heart plus", outline,
+when the fuel is not a favourite; "heart smile", filled in the theme colour, when it is; vector drawables in
+`res/drawable`, Apache 2.0, credited in Info). Tapping it adds or removes that fuel *of that station*
+(`FavoriteRefuel(stationId, fuel)`, `MainViewModel.toggleFavorite`). The heart takes little room in the line but has a
+36 dp touch area. The favourites are saved in the `settings` preferences as a string set (`FavoritesPreference`,
+key `favorite_refuels`, one `"1000001:DIESEL"` per favourite: the fuel by its name, never its ordinal); "reset all"
+does not touch them.
+
+A round button with the Material Symbols "favorite" heart, under the nearest-stations button (the locate button moved
+one slot down), opens `ui/favorites/FavoritesPage`, titled "Favourite refuels". Its lines are laid out like the
+nearest-stations list (name, city, fuel, distance; price, fill-up, trip and total cost) and built by
+`FavoriteRefuels.entries` (pure, tested): nearest first, with the same distance source (road distances from OSRM
+`table` requests by batches of 50 when the option is on, shared `RoadDistanceCache`, otherwise straight line; each
+station asked once even when two of its fuels are favourites, `FavoriteRefuels.stationsToRoute`). A favourite whose
+fuel has no price any more (no longer sold, out of stock, or station gone from the feed) keeps its line with
+"Unavailable" in place of the price and costs. The button works without a position: the lines are then ordered by
+city, with the fill-up cost only and a notice. Tapping a line closes the page, switches the map to that fuel and opens
+the station (zoomed in if far, like the nearest list, `onFavoriteChosen`); the heart at the end of a line removes the
+favourite after a confirmation (the only way to remove a fuel that no longer appears on the sheet).
+
 ## Map behaviour around the station sheet, and loading
 
 - **Sheet and camera**: when a sheet opens, `StationSheet` reports the y of its top edge (`onTopEdgeChanged`,
@@ -186,7 +208,7 @@ and fuel, read in one go to decide what changed). Retention is a setting (3 mont
 older rows are deleted, but each series keeps its last row, the price in force. Recording happens after every successful
 download (`MainViewModel.recordHistory`; a storage error is silent, it never looks like a failed download) and when the
 history is switched on (from the prices already held). The station sheet shows `PriceHistorySection`: a step curve drawn
-on a Canvas, with a filled dot on each recorded price (not on the start and end points of the window); tapping a dot opens a small bubble (price and date, `surfaceContainerHighest` theme colour with a shadow; the system tooltip cannot be anchored to a point) and tapping elsewhere closes it, for the selected fuel (30 days, 3 months, 1 year, all), built by `PriceHistoryRules.curve`. Settings show the
+on a Canvas, with a filled dot on each recorded price (not on the start and end points of the window); tapping anywhere in the plot draws a vertical line from that point and opens a small bubble with the price of the flat step that line crosses and when that price was in force ("From … to …", "Since …", "Until …" when it was set before the period shown, or "Whole period"; `PriceHistoryRules.stepAt`, pure and tested); sliding the finger sideways moves the line (vertical moves still scroll the sheet) and tapping on the line again closes it (bubble in the `surfaceContainerHighest` theme colour with a shadow; the system tooltip cannot be anchored to a point), for the selected fuel (30 days, 3 months, 1 year, all), built by `PriceHistoryRules.curve`. Settings show the
 space used and a button to delete the history (reset-all keeps the data, it only switches the settings off). With one
 download a day, a price changed twice in a day is seen once.
 
@@ -222,12 +244,14 @@ history is switched on.
 **Background refresh** (`data/DailyRefreshJobService`, Settings > Background refresh). No service runs permanently: a
 `JobScheduler` periodic job (24 h period, 6 h flexibility, so Android can batch it with other wake-ups), requiring an
 unmetered network (Wi-Fi; a setting allows any network) and a battery that is not low, persisted across reboots
-(`RECEIVE_BOOT_COMPLETED`, no user prompt). It skips the download when the cache is under 12 h old (the app was opened),
-otherwise downloads the feed into the same cache file, and records the changes when the history is on. A job that fails or
+(`RECEIVE_BOOT_COMPLETED`, no user prompt). It skips the download when the prices on the phone (the cache file's date: downloaded by the app when it was
+opened, or by the job) were downloaded the same calendar day, or less than 12 h ago, which covers the night
+(`BackgroundRefreshRule`, pure and tested; a date in the future is not trusted), otherwise downloads the feed into the same cache file, and records the changes when the history is on. A job that fails or
 is stopped by the system is retried later. Android may delay it (power saving, rarely used app); it does not run if the
 app was force-stopped. Each run that goes to the end (downloaded, or skipped because the data was recent) stores its
-date in the `settings` preferences (`DailyRefreshJobService.lastRefreshMillis`); Settings shows it under the section
-title ("Prices last refreshed in the background on …"), in red when the option is on and the date is over a day old, to
+date in the `settings` preferences (`DailyRefreshJobService.lastRefreshMillis`), and whether it downloaded
+(`lastRunDownloaded`); Settings shows both under the section title ("Last background run on …: prices downloaded" or
+"…: prices already up to date, nothing downloaded"), in red when the option is on and the date is over a day old, to
 tell at a glance whether Android really runs the job. It is read each time the app opens; nothing is shown before the
 first run.
 
@@ -257,7 +281,7 @@ A burger button (three drawn bars, top right under the fuel selector) opens a sm
 
 - **Info**: number of stations loaded, download date, and the sources and licences (data.economie.gouv.fr —
   Open Licence 2.0; OpenFreeMap / OpenMapTiles; OpenStreetMap — ODbL; MapLibre — BSD; OpenCarbu — AGPLv3).
-  Tapping a source opens its website (the sources include the icon's duck: SVG Repo, CC0). Under the sources, a **Performance** section: for the prices feed and the names
+  Tapping a source opens its website (the sources include the icon's duck: SVG Repo, CC0; the heart icons: Material Symbols, Apache 2.0; and the study behind the bird's flying time: Alerstam et al. 2007, linked by its DOI). Under the sources, a **Performance** section: for the prices feed and the names
   feed, how long the last successful download took (`FeedTiming`: server response time = request sent to headers
   received, and total time to the last byte written; measured by `OkHttpFeedDownloader.onTimed`, kept in the `settings`
   preferences by `FeedTimingPreference`, so it survives restarts; the background job records the prices feed too), and

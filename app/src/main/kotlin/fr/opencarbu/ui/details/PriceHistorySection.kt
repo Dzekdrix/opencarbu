@@ -1,6 +1,7 @@
 package fr.opencarbu.ui.details
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.opencarbu.R
+import fr.opencarbu.domain.history.CurveStep
 import fr.opencarbu.domain.history.PriceHistoryRules
 import fr.opencarbu.domain.history.PricePoint
 import fr.opencarbu.domain.model.FuelType
@@ -112,14 +114,18 @@ private fun Curve(points: List<PricePoint>, recordedAt: Set<Long>) {
     val high = if (lowest == highest) highest + FLAT_MARGIN else highest
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val guideColor = MaterialTheme.colorScheme.outline
     val start = points.first().atEpochMillis
     val span = (points.last().atEpochMillis - start).coerceAtLeast(1L)
     // Position of a point as a fraction of the plot (0..1), shared by the drawing and the bubble.
     fun fractionX(at: Long) = (at - start).toFloat() / span
     fun fractionY(milli: Int) = (high - milli).toFloat() / (high - low)
-    val tappable = points.filter { it.atEpochMillis in recordedAt }
-    // The recorded price whose bubble is open (a tap on a dot); a new curve starts without one.
-    var selected by remember(points) { mutableStateOf<PricePoint?>(null) }
+    val recordedPoints = points.filter { it.atEpochMillis in recordedAt }
+    // Where the finger last touched the plot, as a fraction of its width (0..1), or null when no bubble is open.
+    // A new curve (other period, fuel or station) starts without one.
+    var touchedX by remember(points) { mutableStateOf<Float?>(null) }
+    // The step crossed by a vertical line at that place: its price is the one the bubble shows.
+    val step = touchedX?.let { fx -> PriceHistoryRules.stepAt(points, recordedAt, start + (fx * span).toLong()) }
 
     Row(Modifier.fillMaxWidth().height(CURVE_HEIGHT), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -128,15 +134,29 @@ private fun Curve(points: List<PricePoint>, recordedAt: Set<Long>) {
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
             Canvas(
-                Modifier.fillMaxSize().pointerInput(points) {
-                    detectTapGestures { tap ->
-                        // The nearest recorded price sideways, if the finger is close enough; else the bubble closes.
-                        val nearest = tappable.minByOrNull { abs(fractionX(it.atEpochMillis) * size.width - tap.x) }
-                        val close = nearest != null &&
-                            abs(fractionX(nearest.atEpochMillis) * size.width - tap.x) <= TAP_REACH.toPx()
-                        selected = if (close && nearest != selected) nearest else null
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(points) {
+                        detectTapGestures { tap ->
+                            // A tap anywhere in the plot reads the price there; a tap on the line already shown closes it.
+                            val current = touchedX
+                            touchedX = if (current != null && abs(current * size.width - tap.x) <= CLOSE_REACH.toPx()) {
+                                null
+                            } else {
+                                (tap.x / size.width).coerceIn(0f, 1f)
+                            }
+                        }
                     }
-                },
+                    // Sliding the finger sideways moves the line along the curve. Only sideways drags are taken,
+                    // so the sheet still scrolls vertically over the plot.
+                    .pointerInput(points) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { touchedX = (it.x / size.width).coerceIn(0f, 1f) },
+                        ) { change, _ ->
+                            change.consume()
+                            touchedX = (change.position.x / size.width).coerceIn(0f, 1f)
+                        }
+                    },
             ) {
                 fun x(at: Long) = size.width * fractionX(at)
                 fun y(milli: Int) = size.height * fractionY(milli)
@@ -153,21 +173,24 @@ private fun Curve(points: List<PricePoint>, recordedAt: Set<Long>) {
                 }
                 drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx()))
                 // A filled dot on each recorded price (not on the synthetic start and end of the window).
-                for (point in tappable) {
-                    val center = Offset(x(point.atEpochMillis), y(point.milliEuros))
-                    if (point == selected) {
-                        drawCircle(lineColor.copy(alpha = 0.25f), radius = SELECTED_HALO.toPx(), center = center)
-                        drawCircle(lineColor, radius = SELECTED_RADIUS.toPx(), center = center)
-                    } else {
-                        drawCircle(lineColor, radius = DOT_RADIUS.toPx(), center = center)
-                    }
+                for (point in recordedPoints) {
+                    drawCircle(lineColor, radius = DOT_RADIUS.toPx(), center = Offset(x(point.atEpochMillis), y(point.milliEuros)))
+                }
+                // The vertical line from the touched place, and where it crosses the curve.
+                val fx = touchedX
+                if (fx != null && step != null) {
+                    val lineX = fx * size.width
+                    drawLine(guideColor, Offset(lineX, 0f), Offset(lineX, size.height), strokeWidth = 1.dp.toPx())
+                    val crossing = Offset(lineX, y(step.milliEuros))
+                    drawCircle(lineColor.copy(alpha = 0.25f), radius = SELECTED_HALO.toPx(), center = crossing)
+                    drawCircle(lineColor, radius = SELECTED_RADIUS.toPx(), center = crossing)
                 }
             }
-            selected?.let { point ->
-                // The bubble: a small raised card in the theme's own surface colours, above the dot (below it when
-                // the dot is near the top), kept inside the plot.
-                val fx = fractionX(point.atEpochMillis)
-                val fy = fractionY(point.milliEuros)
+            val fx = touchedX
+            if (fx != null && step != null) {
+                // The bubble: a small raised card in the theme's own surface colours, above the crossing (below it when
+                // the crossing is near the top), kept inside the plot.
+                val fy = fractionY(step.milliEuros)
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -187,11 +210,13 @@ private fun Curve(points: List<PricePoint>, recordedAt: Set<Long>) {
                 ) {
                     Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                         Text(
-                            stringResource(R.string.sheet_price, priceFormat.format(point.milliEuros / 1000.0)),
+                            stringResource(R.string.sheet_price, priceFormat.format(step.milliEuros / 1000.0)),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(momentFormat.format(Date(point.atEpochMillis)), style = MaterialTheme.typography.labelSmall)
+                        for (line in stepPeriodLines(step, momentFormat)) {
+                            Text(line, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -203,15 +228,34 @@ private fun Curve(points: List<PricePoint>, recordedAt: Set<Long>) {
     }
 }
 
+/**
+ * When the price of [step] was in force, one or two lines: "From <date>" / "to <date>", "Since <date>" (still in
+ * force), "Until <date>" (set before the period shown), or "Whole period".
+ */
+@Composable
+private fun stepPeriodLines(step: CurveStep, format: DateFormat): List<String> {
+    val start = step.startAtEpochMillis?.let { format.format(Date(it)) }
+    val end = step.endAtEpochMillis?.let { format.format(Date(it)) }
+    return when {
+        start != null && end != null -> listOf(
+            stringResource(R.string.history_step_from, start),
+            stringResource(R.string.history_step_to, end),
+        )
+        start != null -> listOf(stringResource(R.string.history_step_since, start))
+        end != null -> listOf(stringResource(R.string.history_step_until, end))
+        else -> listOf(stringResource(R.string.history_step_whole))
+    }
+}
+
 private val CURVE_HEIGHT = 120.dp
 
-/** Radius of the dot drawn on each recorded price, of the selected one, and of the halo around it. */
+/** Radius of the dot drawn on each recorded price, of the crossing of the touched line, and of the halo around it. */
 private val DOT_RADIUS = 3.5.dp
 private val SELECTED_RADIUS = 5.5.dp
 private val SELECTED_HALO = 10.dp
 
-/** How far sideways a tap may be from a dot and still select it. */
-private val TAP_REACH = 72.dp
+/** A tap this close (sideways) to the line already shown closes the bubble instead of moving the line. */
+private val CLOSE_REACH = 16.dp
 
 /** Space between a dot and its bubble. */
 private val BUBBLE_GAP = 8.dp

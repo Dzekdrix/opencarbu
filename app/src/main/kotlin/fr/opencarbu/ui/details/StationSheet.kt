@@ -2,7 +2,10 @@ package fr.opencarbu.ui.details
 
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -25,12 +29,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -49,6 +59,7 @@ import fr.opencarbu.domain.birds.BirdPhraseBuilder
 import fr.opencarbu.domain.details.FuelRow
 import fr.opencarbu.domain.details.FuelRowStatus
 import fr.opencarbu.domain.details.StationDetailsBuilder
+import fr.opencarbu.domain.favorites.FavoriteRefuel
 import fr.opencarbu.domain.history.PricePoint
 import fr.opencarbu.domain.model.FuelType
 import fr.opencarbu.domain.model.GeoPoint
@@ -93,6 +104,10 @@ fun StationSheet(
     fuel: FuelType,
     nearest: NearestSettings,
     onPriceHistory: suspend (Long, FuelType, Long) -> List<PricePoint>,
+    /** The saved favourite refuels, to show each fuel's heart full or empty. */
+    favorites: Set<FavoriteRefuel>,
+    /** Adds or removes a fuel of this station from the favourites (tap on its heart). */
+    onToggleFavorite: (FavoriteRefuel) -> Unit,
     /** Called with the y (window coordinates) of the sheet's top edge, each time it changes (e.g. while sliding in). */
     onTopEdgeChanged: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -233,7 +248,10 @@ fun StationSheet(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
-                for (row in details.fuels) FuelLine(row)
+                for (row in details.fuels) {
+                    val favorite = FavoriteRefuel(station.id, row.fuel)
+                    FuelLine(row, isFavorite = favorite in favorites, onToggleFavorite = { onToggleFavorite(favorite) })
+                }
                 if (historyFuel != null) {
                     HorizontalDivider()
                     PriceHistorySection(station.id, historyFuel, onPriceHistory)
@@ -326,9 +344,12 @@ private fun PositionSource(station: Station, identity: StationIdentity?, feedPos
     Text(stringResource(R.string.sheet_coordinates, coordinatesLine), style = MaterialTheme.typography.bodySmall, color = color)
 }
 
-/** One fuel: name and price on the first line, the update date (or the shortage) below. */
+/**
+ * One fuel: name (with its favourite heart at its top right) and price on the first line, the update date (or the
+ * shortage) below.
+ */
 @Composable
-private fun FuelLine(row: FuelRow) {
+private fun FuelLine(row: FuelRow, isFavorite: Boolean, onToggleFavorite: () -> Unit) {
     val priceFormat = remember {
         NumberFormat.getInstance().apply {
             minimumFractionDigits = 3
@@ -337,11 +358,10 @@ private fun FuelLine(row: FuelRow) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(row.fuel.labelRes),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+                Text(stringResource(row.fuel.labelRes), style = MaterialTheme.typography.bodyLarge)
+                FavoriteToggle(isFavorite = isFavorite, onToggle = onToggleFavorite)
+            }
             Text(
                 row.euroPerLitre?.let { stringResource(R.string.sheet_price, priceFormat.format(it)) } ?: "—",
                 style = MaterialTheme.typography.bodyLarge,
@@ -353,6 +373,38 @@ private fun FuelLine(row: FuelRow) {
             text,
             style = MaterialTheme.typography.bodySmall,
             color = if (isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * The heart next to a fuel's name: "heart plus" (outline) while it is not a favourite, "heart smile" (filled, in the
+ * theme colour) once it is. Drawn small, like an exponent, but with a larger touch area. Raised a little so the heart
+ * sits at the top right of the name without making the line taller.
+ */
+@Composable
+private fun FavoriteToggle(isFavorite: Boolean, onToggle: () -> Unit) {
+    val description = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add)
+    Box(
+        modifier = Modifier
+            // Takes only HEART_SPACE in the line, the touch area spilling over it (Compose still delivers taps there).
+            .layout { measurable, _ ->
+                val touch = HEART_TOUCH.roundToPx()
+                val placeable = measurable.measure(Constraints.fixed(touch, touch))
+                val space = HEART_SPACE.roundToPx()
+                layout(space, space) {
+                    placeable.place((space - touch) / 2, (space - touch) / 2 - HEART_RAISE.roundToPx())
+                }
+            }
+            .clickable(role = Role.Checkbox, onClickLabel = description, onClick = onToggle)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(if (isFavorite) R.drawable.ic_heart_smile_filled else R.drawable.ic_heart_plus),
+            contentDescription = null, // described by the box
+            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -430,6 +482,11 @@ private fun formatDuration(minutes: Int): String =
 
 /** Placed in the translated sentence where the bird goes; never shown. */
 private const val BIRD_MARKER = "\u0001"
+
+/** The favourite heart: room it takes next to the fuel name, its touch area, and how much it is raised. */
+private val HEART_SPACE = 22.dp
+private val HEART_TOUCH = 36.dp
+private val HEART_RAISE = 6.dp
 
 /** Height of Material 3's drag handle area (4 dp bar with 22 dp above and below). */
 private val DRAG_HANDLE_HEIGHT = 48.dp

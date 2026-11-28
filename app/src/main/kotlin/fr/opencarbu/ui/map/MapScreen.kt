@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import androidx.lifecycle.Lifecycle
 import fr.opencarbu.R
 import fr.opencarbu.domain.model.BoundingBox
+import fr.opencarbu.domain.favorites.FavoriteRefuel
 import fr.opencarbu.domain.model.FuelType
 import fr.opencarbu.domain.history.PricePoint
 import fr.opencarbu.domain.model.GeoPoint
@@ -70,6 +71,8 @@ import fr.opencarbu.domain.pricing.PriceBand
 import fr.opencarbu.domain.pricing.PriceColors
 import fr.opencarbu.domain.routing.RouteResult
 import fr.opencarbu.domain.search.AddressResult
+import fr.opencarbu.ui.favorites.FavoritesButton
+import fr.opencarbu.ui.favorites.FavoritesPage
 import fr.opencarbu.ui.nearest.NearestStationsPage
 import fr.opencarbu.ui.search.AddressSearchPage
 import fr.opencarbu.domain.pricing.PricingSettings
@@ -120,11 +123,14 @@ fun MapScreen(
     onRoadDistances: suspend (GeoPoint, List<Pair<Long, GeoPoint>>) -> List<RouteResult?>,
     cachedRoadDistances: (GeoPoint, List<Long>) -> List<RouteResult?>?,
     onNearestChosen: (Station) -> Unit,
+    onToggleFavorite: (FavoriteRefuel) -> Unit,
+    onFavoriteChosen: (Station, FuelType) -> Unit,
     onPriceHistory: suspend (Long, FuelType, Long) -> List<PricePoint>,
     menuActions: MenuActions,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var nearestOpen by rememberSaveable { mutableStateOf(false) }
+    var favoritesOpen by rememberSaveable { mutableStateOf(false) }
     // The page open over the map (Info or Settings), if any. Survives screen rotation.
     var menuPage by rememberSaveable { mutableStateOf<MenuPage?>(null) }
     val locate = rememberLocateAction(onLocated = onLocated, onProblem = onLocateProblem)
@@ -227,6 +233,8 @@ fun MapScreen(
                 fuel = state.selectedFuel,
                 nearest = state.nearest,
                 onPriceHistory = onPriceHistory,
+                favorites = state.favorites,
+                onToggleFavorite = onToggleFavorite,
                 onTopEdgeChanged = { sheetTop = it },
                 onDismiss = onStationDismissed,
             )
@@ -253,10 +261,16 @@ fun MapScreen(
             onClick = { nearestOpen = true },
             modifier = Modifier.align(Alignment.TopEnd).insetsTopAndSides().padding(top = 148.dp, end = 8.dp),
         )
+        // Next to the other list, under the nearest-stations button. Usable without a position (the list is then
+        // shown without distances).
+        FavoritesButton(
+            onClick = { favoritesOpen = true },
+            modifier = Modifier.align(Alignment.TopEnd).insetsTopAndSides().padding(top = 196.dp, end = 8.dp),
+        )
         LocateButton(
             onClick = { locate(true) },
-            // Fourth button of the column on the right, under the nearest-stations button.
-            modifier = Modifier.align(Alignment.TopEnd).insetsTopAndSides().padding(top = 196.dp, end = 8.dp),
+            // Fifth button of the column on the right, under the favourites button.
+            modifier = Modifier.align(Alignment.TopEnd).insetsTopAndSides().padding(top = 244.dp, end = 8.dp),
         )
         FuelSelector(
             selected = state.selectedFuel,
@@ -293,6 +307,22 @@ fun MapScreen(
                 cachedRoadDistances = cachedRoadDistances,
                 onChosen = { nearestOpen = false; zoomInOnStation = true; onNearestChosen(it) },
                 onClose = { nearestOpen = false },
+            )
+        }
+        if (favoritesOpen) {
+            FavoritesPage(
+                favorites = state.favorites,
+                stations = state.stations,
+                names = state.stationNames,
+                origin = state.userLocation,
+                settings = state.nearest,
+                routing = state.routing,
+                onRoadDistances = onRoadDistances,
+                cachedRoadDistances = cachedRoadDistances,
+                onRemove = onToggleFavorite,
+                // Shown like a station picked in the nearest list: the map zooms in on it if far.
+                onChosen = { station, fuel -> favoritesOpen = false; zoomInOnStation = true; onFavoriteChosen(station, fuel) },
+                onClose = { favoritesOpen = false },
             )
         }
         // Info / Settings page laid over everything when open.

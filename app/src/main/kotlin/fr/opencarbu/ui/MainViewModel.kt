@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import fr.opencarbu.R
 import fr.opencarbu.data.AddressSearcher
 import fr.opencarbu.data.DataSettingsPreference
+import fr.opencarbu.data.FavoritesPreference
+import fr.opencarbu.domain.favorites.FavoriteRefuel
 import fr.opencarbu.data.GeoplatformAddressSearcher
 import fr.opencarbu.data.FuelPreference
 import fr.opencarbu.data.DailyRefreshJobService
@@ -105,6 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         UiState(
             defaultFuel = defaultFuel,
             legendExpanded = prefs.getBoolean(KEY_LEGEND_EXPANDED, true), // never saved = first launch = open
+            favorites = FavoritesPreference.fromStored(prefs.getStringSet(FavoritesPreference.KEY, null)),
             selectedFuel = FuelPreference.startupFuel(defaultFuel, prefs.getString(FuelPreference.KEY, null)),
             pricing = PricingSettingsPreference.fromStored(
                 maxPriceAgeDays = prefs.getInt(PricingSettingsPreference.KEY_MAX_PRICE_AGE_DAYS, 0),
@@ -292,8 +295,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Reads when the background job last ran (it runs while the app is closed, so this is read on opening). */
     private suspend fun refreshBackgroundDate() {
-        val last = withContext(Dispatchers.IO) { DailyRefreshJobService.lastRefreshMillis(getApplication()) }
-        mutableState.update { it.copy(backgroundLastRefreshMillis = last) }
+        val app = getApplication<Application>()
+        val (last, downloaded) = withContext(Dispatchers.IO) {
+            DailyRefreshJobService.lastRefreshMillis(app) to DailyRefreshJobService.lastRunDownloaded(app)
+        }
+        mutableState.update { it.copy(backgroundLastRefreshMillis = last, backgroundLastDownloaded = downloaded) }
     }
 
     /** After a download: records the price changes when the history is on. */
@@ -441,6 +447,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .putFloat(NearestSettingsPreference.KEY_CONSUMPTION, newSettings.consumptionLitresPer100Km)
             .putInt(NearestSettingsPreference.KEY_TANK_LITRES, newSettings.tankLitres)
             .apply()
+    }
+
+    /** The heart of a fuel on the station sheet (or in the favourites list) was tapped: add or remove that favourite. */
+    fun toggleFavorite(favorite: FavoriteRefuel) {
+        val current = mutableState.value.favorites
+        val updated = if (favorite in current) current - favorite else current + favorite
+        mutableState.update { it.copy(favorites = updated) }
+        prefs.edit().putStringSet(FavoritesPreference.KEY, FavoritesPreference.toStored(updated)).apply()
+    }
+
+    /**
+     * A line of the favourites list was picked: the map switches to that line's fuel (its price is then the one
+     * on the map and in the sheet's journey cost) and the station's sheet opens, the map moving to it.
+     */
+    fun onFavoriteChosen(station: Station, fuel: FuelType) {
+        if (fuel != mutableState.value.selectedFuel) selectFuel(fuel)
+        mutableState.update { it.copy(selectedStationId = station.id) }
     }
 
     /** A station was picked in the "nearest stations" list: show it on the map and open its sheet. */

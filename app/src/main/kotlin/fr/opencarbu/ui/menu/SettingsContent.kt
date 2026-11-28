@@ -318,9 +318,15 @@ fun SettingsContent(state: UiState, actions: MenuActions) {
         val moment = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
         val timePattern = stringResource(R.string.settings_background_time_pattern)
         val overdue = state.history.backgroundRefresh && System.currentTimeMillis() - millis > ONE_DAY_MILLIS
+        // Says whether that run really downloaded: a run that found the prices already recent downloads nothing.
+        val textRes = when (state.backgroundLastDownloaded) {
+            true -> R.string.settings_background_last_run_downloaded
+            false -> R.string.settings_background_last_run_skipped
+            null -> R.string.settings_background_last_refresh
+        }
         Text(
             stringResource(
-                R.string.settings_background_last_refresh,
+                textRes,
                 java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.SHORT).format(moment),
                 java.time.format.DateTimeFormatter.ofPattern(timePattern).format(moment),
             ),

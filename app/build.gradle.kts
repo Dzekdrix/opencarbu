@@ -15,11 +15,18 @@ android {
         // storage/location rules...). Lowering it later is possible but needs testing.
         minSdk = 29
         targetSdk = 35
-        versionCode = 55
-        versionName = "0.21.4"
+        versionCode = 56
+        versionName = "0.22.0"
     }
 
     buildTypes {
+        debug {
+            // A development build installs next to the published app instead of replacing it: its own package
+            // (so its own data and settings, nothing of the real app is touched) and its own name, "OpenCarbu dev"
+            // (src/debug/res). Signed with this computer's debug key, it could not update the real app anyway.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+        }
         release {
             // Shrinking keeps the APK small, which matters for download size and startup.
             isMinifyEnabled = true

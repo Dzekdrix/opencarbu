@@ -1,0 +1,4 @@
+• Ravitaillements en favoris : un cœur à côté de chaque carburant de la fiche station l'ajoute à une liste, ouverte par un nouveau bouton cœur et classée par distance (« Indisponible » si le carburant n'a plus de prix).
+• Courbe des prix : touchez ou glissez n'importe où pour lire le prix et sa période.
+• Actualisation en arrière-plan ignorée si les prix sont déjà du jour.
+• Infos : source de la vitesse des oiseaux.

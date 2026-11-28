@@ -184,7 +184,7 @@
     <string name="settings_history_clear_confirm">Effacer</string>
     <string name="settings_background_title">Actualisation en arrière-plan</string>
     <string name="settings_background_enable">Actualiser les prix chaque jour</string>
-    <string name="settings_background_help">Android réveille l\'application environ une fois par jour, au moment qui lui convient le mieux, pour télécharger les prix (quelques secondes). Ignoré si l\'application a été ouverte récemment. Sans effet si l\'application a été « forcée à s\'arrêter ».</string>
+    <string name="settings_background_help">Android réveille l\'application environ une fois par jour, au moment qui lui convient le mieux, pour télécharger les prix (quelques secondes). Ignoré si les prix ont déjà été téléchargés le jour même ou depuis moins de 12 heures (par exemple à l\'ouverture de l\'application). Sans effet si l\'application a été « forcée à s\'arrêter ».</string>
     <string name="settings_background_wifi">Uniquement en Wi-Fi</string>
     <string name="settings_background_wifi_help">Désactivé : le téléchargement peut aussi utiliser les données mobiles (quelques Mo).</string>
     <string name="settings_background_last_refresh">Dernière actualisation des prix en arrière-plan le %1$s à %2$s</string>
@@ -221,4 +221,27 @@
     <string name="info_perf_ms">%1$d ms</string>
     <string name="info_perf_s">%1$s s</string>
     <string name="info_perf_memory">Mémoire (RAM) utilisée par l\'application : %1$d Mo</string>
+    <string name="settings_background_last_run_downloaded">Dernière exécution en arrière-plan le %1$s à %2$s : prix téléchargés</string>
+    <string name="settings_background_last_run_skipped">Dernière exécution en arrière-plan le %1$s à %2$s : prix déjà à jour, rien téléchargé</string>
+    <string name="info_src_flight_title">Vitesse de vol des oiseaux — Alerstam et al. 2007</string>
+    <string name="info_src_flight_body">Le temps de vol de la ligne de l\'oiseau, sur la fiche d\'une station, estime la vitesse de croisière de chaque oiseau à partir de sa masse (vitesse = 15,9 × masse^0,13, en m/s et kg, bornée entre 8 et 23 m/s), d\'après T. Alerstam, M. Rosén, J. Bäckman, P. G. P. Ericson et O. Hellgren (2007), « Flight speeds among bird species: allometric and phylogenetic effects », PLoS Biology 5(8) : e197. Les masses des oiseaux viennent de Wikidata (CC0).</string>
+    <string name="info_src_symbols_title">Icônes de cœur — Material Symbols</string>
+    <string name="info_src_symbols_body">Les icônes de cœur des ravitaillements en favoris viennent des Material Symbols de Google, publiés sous licence Apache 2.0.</string>
+    <string name="history_step_from">Du %1$s</string>
+    <string name="history_step_to">au %1$s</string>
+    <string name="history_step_since">Depuis le %1$s</string>
+    <string name="history_step_until">Jusqu\'au %1$s</string>
+    <string name="history_step_whole">Toute la période</string>
+    <string name="favorite_add">Ajouter aux ravitaillements en favoris</string>
+    <string name="favorite_remove">Retirer des ravitaillements en favoris</string>
+    <string name="favorites_open">Ravitaillements en favoris</string>
+    <string name="favorites_title">Ravitaillements en favoris</string>
+    <string name="favorites_no_position">Votre position est inconnue : les distances et les coûts du trajet s\'afficheront dès qu\'elle sera trouvée.</string>
+    <string name="favorites_empty">Aucun ravitaillement en favoris. Sur la fiche d\'une station, touchez le cœur à côté d\'un carburant pour l\'ajouter ici.</string>
+    <string name="favorites_unavailable">Indisponible</string>
+    <string name="favorites_unknown_station">Station %1$s (absente des données)</string>
+    <string name="favorites_remove_title">Retirer ce favori ?</string>
+    <string name="favorites_remove_body">Le %1$s de cette station ne fera plus partie de vos ravitaillements en favoris.</string>
+    <string name="favorites_remove_confirm">Retirer</string>
+    <string name="favorites_remove_cancel">Annuler</string>
 </resources>

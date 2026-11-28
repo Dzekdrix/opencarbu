@@ -13,6 +13,13 @@ data class PriceChange(val stationId: Long, val fuel: FuelType, val atEpochMilli
 /** A point of a price curve. */
 data class PricePoint(val atEpochMillis: Long, val milliEuros: Int)
 
+/**
+ * One flat step of a price curve: the price [milliEuros] in force from [startAtEpochMillis] to [endAtEpochMillis].
+ * A null start means the price was already in force before the curve's window (its real start is not on the
+ * curve); a null end means it is still in force.
+ */
+data class CurveStep(val milliEuros: Int, val startAtEpochMillis: Long?, val endAtEpochMillis: Long?)
+
 /** The last price recorded for a station and a fuel. */
 data class RecordedPrice(val atEpochMillis: Long, val milliEuros: Int)
 
@@ -63,6 +70,26 @@ object PriceHistoryRules {
         val last = points.lastOrNull() ?: return emptyList()
         if (last.atEpochMillis < nowEpochMillis) points.add(PricePoint(nowEpochMillis, last.milliEuros))
         return points
+    }
+
+    /**
+     * The step of [curve] (as built by [curve]) under the moment [atEpochMillis]: the price drawn by the horizontal
+     * line that a vertical line at that moment crosses. Moments outside the curve are clamped to its first or last
+     * step. [recordedAt] holds the moments of the real changes, the other points being the window's synthetic start
+     * and end. Null for an empty curve.
+     */
+    fun stepAt(curve: List<PricePoint>, recordedAt: Set<Long>, atEpochMillis: Long): CurveStep? {
+        if (curve.isEmpty()) return null
+        var index = curve.indexOfLast { it.atEpochMillis <= atEpochMillis }.coerceAtLeast(0)
+        // The synthetic end point only extends the step before it: it is not a step of its own.
+        if (index == curve.lastIndex && index > 0 && curve[index].atEpochMillis !in recordedAt) index--
+        val point = curve[index]
+        val next = curve.getOrNull(index + 1)
+        return CurveStep(
+            milliEuros = point.milliEuros,
+            startAtEpochMillis = point.atEpochMillis.takeIf { it in recordedAt },
+            endAtEpochMillis = next?.atEpochMillis?.takeIf { it in recordedAt },
+        )
     }
 
     /** Number of slots per station in [key]; larger than the number of fuel types. */

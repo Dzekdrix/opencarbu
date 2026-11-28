@@ -184,7 +184,7 @@
     <string name="settings_history_clear_confirm">Delete</string>
     <string name="settings_background_title">Background refresh</string>
     <string name="settings_background_enable">Refresh the prices every day</string>
-    <string name="settings_background_help">Android wakes the app about once a day, at the moment that suits it best, to download the prices (a few seconds). Skipped if the app was opened recently. Does not work if the app was force-stopped.</string>
+    <string name="settings_background_help">Android wakes the app about once a day, at the moment that suits it best, to download the prices (a few seconds). Skipped when the prices were already downloaded the same day or less than 12 hours ago (for instance when the app was opened). Does not work if the app was force-stopped.</string>
     <string name="settings_background_wifi">Wi-Fi only</string>
     <string name="settings_background_wifi_help">Off: the download may also use mobile data (a few MB).</string>
     <string name="settings_background_last_refresh">Prices last refreshed in the background on %1$s at %2$s</string>
@@ -221,4 +221,27 @@
     <string name="info_perf_ms">%1$d ms</string>
     <string name="info_perf_s">%1$s s</string>
     <string name="info_perf_memory">Memory (RAM) used by the app: %1$d MB</string>
+    <string name="settings_background_last_run_downloaded">Last background run on %1$s at %2$s: prices downloaded</string>
+    <string name="settings_background_last_run_skipped">Last background run on %1$s at %2$s: prices already up to date, nothing downloaded</string>
+    <string name="info_src_flight_title">Bird flight speeds — Alerstam et al. 2007</string>
+    <string name="info_src_flight_body">The flying time on the bird line of a station sheet estimates each bird\'s cruising speed from its body mass (speed = 15.9 × mass^0.13, in m/s and kg, kept within 8–23 m/s), after T. Alerstam, M. Rosén, J. Bäckman, P. G. P. Ericson and O. Hellgren (2007), “Flight speeds among bird species: allometric and phylogenetic effects”, PLoS Biology 5(8): e197. Bird masses come from Wikidata (CC0).</string>
+    <string name="info_src_symbols_title">Heart icons — Material Symbols</string>
+    <string name="info_src_symbols_body">The heart icons of the favourite refuels come from Google\'s Material Symbols, published under the Apache 2.0 licence.</string>
+    <string name="history_step_from">From %1$s</string>
+    <string name="history_step_to">to %1$s</string>
+    <string name="history_step_since">Since %1$s</string>
+    <string name="history_step_until">Until %1$s</string>
+    <string name="history_step_whole">Whole period</string>
+    <string name="favorite_add">Add to favourite refuels</string>
+    <string name="favorite_remove">Remove from favourite refuels</string>
+    <string name="favorites_open">Favourite refuels</string>
+    <string name="favorites_title">Favourite refuels</string>
+    <string name="favorites_no_position">Your position is unknown: distances and trip costs will show once it is found.</string>
+    <string name="favorites_empty">No favourite refuel yet. On a station sheet, tap the heart next to a fuel to add it here.</string>
+    <string name="favorites_unavailable">Unavailable</string>
+    <string name="favorites_unknown_station">Station %1$s (no longer in the data)</string>
+    <string name="favorites_remove_title">Remove this favourite?</string>
+    <string name="favorites_remove_body">%1$s at this station will no longer be in your favourite refuels.</string>
+    <string name="favorites_remove_confirm">Remove</string>
+    <string name="favorites_remove_cancel">Cancel</string>
 </resources>

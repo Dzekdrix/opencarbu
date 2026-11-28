@@ -1,0 +1,4 @@
+• Favourite refuels: a heart next to each fuel on the station sheet adds it to a list, opened by a new heart button and sorted by distance ("Unavailable" when the fuel has no price any more).
+• Price curve: tap or slide anywhere to read the price and its period.
+• Background refresh skipped when prices are already from today.
+• Info: source of the bird speeds.

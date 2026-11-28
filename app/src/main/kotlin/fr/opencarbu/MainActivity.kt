@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
                     onRoadDistances = viewModel::roadDistances,
                     cachedRoadDistances = viewModel::cachedRoadDistances,
                     onNearestChosen = viewModel::onNearestChosen,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onFavoriteChosen = viewModel::onFavoriteChosen,
                     onPriceHistory = viewModel::priceHistory,
                     menuActions = menuActions,
                 )
