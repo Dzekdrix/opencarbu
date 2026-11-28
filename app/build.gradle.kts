@@ -15,8 +15,8 @@ android {
         // storage/location rules...). Lowering it later is possible but needs testing.
         minSdk = 29
         targetSdk = 35
-        versionCode = 56
-        versionName = "0.22.0"
+        versionCode = 57
+        versionName = "0.23.0"
     }
 
     buildTypes {

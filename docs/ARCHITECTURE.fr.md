@@ -168,7 +168,7 @@ Toucher une ligne ferme la page et ouvre la station (`onNearestChosen`). Les par
 
 Sur la fiche station, le nom de chaque carburant porte un petit cœur en haut à droite (Material Symbols « heart plus »,
 au trait, quand le carburant n'est pas en favori ; « heart smile », plein, couleur du thème, quand il l'est ; vector
-drawables dans `res/drawable`, Apache 2.0, crédités dans Infos). Le toucher ajoute ou retire ce carburant *de cette
+drawables dans `res/drawable`, Apache 2.0, crédités dans Infos ; un favori reçoit aussi une cloche d'alerte, voir « Alertes de prix »). Le toucher ajoute ou retire ce carburant *de cette
 station* (`FavoriteRefuel(stationId, fuel)`, `MainViewModel.toggleFavorite`). Le cœur prend peu de place dans la ligne
 mais a une zone tactile de 36 dp. Les favoris sont enregistrés dans les préférences `settings` sous forme d'ensemble de
 textes (`FavoritesPreference`, clé `favorite_refuels`, un `"1000001:DIESEL"` par favori : le carburant par son nom,
@@ -187,10 +187,54 @@ ligne ferme la page, passe la carte sur ce carburant et ouvre la station (zoom s
 plus proches, `onFavoriteChosen`) ; le cœur en bout de ligne retire le favori après confirmation (seul moyen de retirer
 un carburant qui n'apparaît plus sur la fiche).
 
+## Alertes de prix
+
+Un ravitaillement en favori peut avoir une alerte de prix. Sur la fiche station, une cloche suit le cœur de chaque
+carburant *en favori* (aucune pour les autres) ; dans la liste des favoris, elle est à droite du cœur. Material Symbols
+« notification add » (au trait) quand l'alerte est désactivée, « notifications active » (plein, couleur du thème)
+quand elle est activée. Les alertes sont enregistrées comme les favoris, sous leur propre clé
+(`FavoritesPreference.KEY_ALERTS`), et en sont toujours un sous-ensemble : retirer un favori retire son alerte (la
+confirmation le dit). Activer la première alerte demande l'autorisation de notification sur Android 13+
+(`POST_NOTIFICATIONS`, `ui/favorites/AlertToggle`) ; si elle est refusée, l'alerte est gardée et un message explique
+qu'elle ne pourra pas prévenir. Rien n'est demandé au démarrage.
+
+**Ce qui est notifié** (`domain/alerts/PriceAlerts.evaluate`, pur et testé). Chaque alerte retient ce qu'elle a vu en
+dernier (`AlertSnapshot` : prix en millièmes d'euro ou « indisponible », plus le nom et la ville de la station pour le
+libellé de la notification, car une vérification en arrière-plan n'a pas le fichier des noms). Prix → plus de prix :
+pénurie ; pas de prix → prix : de nouveau disponible, avec le nouveau prix ; autre prix : changement de prix (nouveau
+et ancien prix). La première observation (alerte tout juste activée) ne fait que mémoriser le point de départ ; une
+station absente des données ne dit rien et garde son instantané. Une notification Android par ravitaillement (canal
+« Alertes de prix »), titre « nom · ville », texte « Gazole : Pénurie », « Gazole : à nouveau disponible, 2,015€/L » ou
+« Gazole : 2,015€/L (avant 1,994€/L) » ; la toucher ouvre l'application sur cette station avec ce carburant sur la
+carte (`MainActivity.onNewIntent`), en fermant toute page posée sur la carte et en zoomant comme pour une station
+choisie dans une liste (`UiState.showStationRequests`). `data/PriceAlertChecker` mène une vérification : lit les alertes et les instantanés
+dans les préférences `settings`, évalue, enregistre (`commit`), notifie ; un verrou sépare deux vérifications (même
+processus).
+
+**Quand c'est vérifié.** Après chaque téléchargement du flux complet : par l'application (`MainViewModel.download`, avec
+les libellés du fichier des noms) et par la tâche quotidienne en arrière-plan. En option (Paramètres > Données >
+« Tâche dédiée pour les alertes », désactivée par défaut), `data/AlertJobService` vérifie aussi entre-temps : elle ne
+télécharge que les stations sous alerte, au même point d'export, avec `where=id in (…)` (`FeedConfig.urlForStations`,
+quelques centaines d'octets, donc tout réseau est accepté), toutes les 1 à 12 h (3 h par défaut) et seulement dans une
+plage horaire quotidienne (7 h – 20 h par défaut, curseur à deux poignées ; `AlertSettings`, `AlertSettingsPreference`).
+C'est une chaîne de tâches `JobScheduler` ponctuelles plutôt qu'une tâche périodique, car une tâche périodique ne peut
+pas être tenue dans la plage : chaque exécution programme la suivante à `AlertSettings.nextRunAt` (pur, testé), le
+téléphone n'est jamais réveillé la nuit, et l'application renoue la chaîne à chaque ouverture si elle s'est rompue.
+Aucune tâche n'est programmée tant qu'aucune alerte n'est activée. Les paramètres indiquent la date de la dernière
+vérification.
+
+**Tester dans une version de développement.** Paramètres > Données affiche trois boutons, dans les versions
+« debuggable » seulement : « Simuler une pénurie » (vérifie les alertes avec les carburants sous alerte retirés : une
+notification de pénurie chacun), « Fausser les prix mémorisés (+0,010 €) » (la vérification suivante, quelle que soit sa
+source, notifie un changement de prix) et « Vérifier maintenant (prix réels) » (après une pénurie simulée : « à nouveau
+disponible »). La tâche dédiée peut être lancée aussitôt avec `adb shell cmd jobscheduler run -f fr.opencarbu.debug 4202`.
+
 ## Comportement de la carte autour de la fiche station, et chargement
 
 - **Fiche et caméra** : à l'ouverture d'une fiche, `StationSheet` signale l'ordonnée de son bord haut
-  (`onTopEdgeChanged`, moins les 48 dp de la poignée). Une fois qu'il ne bouge plus (150 ms), `MapScreen` construit
+  (`onTopEdgeChanged`, moins les 48 dp de la poignée). Une fois qu'il ne bouge plus (150 ms ; les positions où la
+  fiche est encore sous l'écran sont ignorées : ouverte depuis une notification, elle y attend un moment avant de
+  monter), `MapScreen` construit
   un `StationFocus` et `StationMapController.focusStation` déplace la caméra pour que la station soit au milieu de la
   partie de carte située au-dessus de la fiche (centre de la caméra décalé vers le sud du bon nombre de pixels,
   converti en degrés de latitude avec une échelle mesurée sur la carte elle-même, donc juste quelle que soit la densité de l'écran ; zoom conservé, ou porté à 10 si la station vient de la liste des plus proches).
@@ -301,7 +345,7 @@ menu à deux pages (`ui/menu`), affichées en plein écran par-dessus la carte ;
 
 - **Infos** : nombre de stations chargées, date de téléchargement, sources et licences (data.economie.gouv.fr —
   Licence Ouverte 2.0 ; OpenFreeMap / OpenMapTiles ; OpenStreetMap — ODbL ; MapLibre — BSD ; OpenCarbu —
-  AGPLv3). Un appui sur une source ouvre son site (les sources incluent le canard de l'icône : SVG Repo, CC0 ; les icônes de cœur : Material Symbols, Apache 2.0 ; et l'étude derrière le temps de vol de l'oiseau : Alerstam et al. 2007, avec le lien de son DOI). Sous les sources, une section **Performances** : pour le flux des
+  AGPLv3). Un appui sur une source ouvre son site (les sources incluent le canard de l'icône : SVG Repo, CC0 ; les icônes de cœur et de cloche : Material Symbols, Apache 2.0 ; et l'étude derrière le temps de vol de l'oiseau : Alerstam et al. 2007, avec le lien de son DOI). Sous les sources, une section **Performances** : pour le flux des
   prix et celui des noms, la durée du dernier téléchargement réussi (`FeedTiming` : temps de réponse du serveur = requête
   envoyée jusqu'aux en-têtes reçus, et durée totale jusqu'au dernier octet écrit ; mesurées par
   `OkHttpFeedDownloader.onTimed`, conservées dans les préférences `settings` par `FeedTimingPreference`, donc gardées après

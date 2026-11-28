@@ -38,7 +38,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.content.pm.ApplicationInfo
+import androidx.compose.material3.RangeSlider
 import fr.opencarbu.R
+import fr.opencarbu.domain.alerts.AlertSettings
 import fr.opencarbu.domain.model.DataSettings
 import fr.opencarbu.domain.model.FuelType
 import fr.opencarbu.domain.model.HistorySettings
@@ -254,6 +257,9 @@ fun SettingsContent(state: UiState, actions: MenuActions) {
         )
     }
 
+    // Price alerts: checked with every download of the whole feed; this optional job also checks them in between.
+    PriceAlertSettings(state, actions)
+
     // ---- Price history (off by default: nothing is stored until it is switched on) ----
     HorizontalDivider()
     SectionTitle(R.string.settings_history_title)
@@ -397,6 +403,103 @@ private fun RoutingServerField(savedUrl: String, onValid: (String) -> Unit) {
         enabled = text != RoutingSettings.DEFAULT_SERVER_URL,
     ) {
         Text(stringResource(R.string.settings_routing_url_default))
+    }
+}
+
+/**
+ * The dedicated price-alert job (Settings > Data): its switch and, when on, how often it runs and between which hours.
+ * In development builds, test buttons follow, to trigger each kind of notification without waiting for real changes.
+ */
+@Composable
+private fun PriceAlertSettings(state: UiState, actions: MenuActions) {
+    val context = LocalContext.current
+    val settings = state.alertSettings
+    SwitchSetting(
+        title = stringResource(R.string.settings_alert_job),
+        help = stringResource(R.string.settings_alert_job_help),
+        checked = settings.dedicatedJob,
+        onChange = { actions.onAlertSettingsChanged(settings.copy(dedicatedJob = it)) },
+    )
+    if (settings.dedicatedJob) {
+        SliderSetting(
+            title = stringResource(R.string.settings_alert_interval),
+            help = null,
+            value = settings.intervalHours.toFloat(),
+            range = AlertSettings.MIN_INTERVAL_HOURS.toFloat()..AlertSettings.MAX_INTERVAL_HOURS.toFloat(),
+            steps = AlertSettings.MAX_INTERVAL_HOURS - AlertSettings.MIN_INTERVAL_HOURS - 1, // one tick per hour
+            valueText = { context.getString(R.string.settings_unit_hours, it.roundToInt()) },
+            onCommit = { actions.onAlertSettingsChanged(settings.copy(intervalHours = it.roundToInt())) },
+        )
+        AlertWindowSetting(settings, onCommit = actions.onAlertSettingsChanged)
+        if (state.alerts.isEmpty()) {
+            Text(
+                stringResource(R.string.settings_alert_none),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    state.alertLastCheckMillis?.let {
+        Text(
+            stringResource(R.string.settings_alert_last_check, formatDateTime(it)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        // Development builds only (the published app is never debuggable).
+        Text(stringResource(R.string.settings_alert_debug_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        Text(
+            stringResource(R.string.settings_alert_debug_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val enabled = state.alerts.isNotEmpty()
+        OutlinedButton(onClick = actions.debugAlerts.simulateShortage, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_alert_debug_shortage))
+        }
+        OutlinedButton(onClick = actions.debugAlerts.shiftRememberedPrices, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_alert_debug_shift))
+        }
+        OutlinedButton(onClick = actions.debugAlerts.checkNow, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_alert_debug_check))
+        }
+    }
+}
+
+/**
+ * The hours between which the dedicated alert job may run, as a two-thumb slider over the day (whole hours; the end
+ * is excluded, 24 = midnight). Applied when the finger is lifted; a window of zero hours is refused.
+ */
+@Composable
+private fun AlertWindowSetting(settings: AlertSettings, onCommit: (AlertSettings) -> Unit) {
+    val saved = settings.windowStartHour.toFloat()..settings.windowEndHour.toFloat()
+    var draft by remember(saved) { mutableStateOf(saved) }
+    val start = draft.start.roundToInt()
+    val end = draft.endInclusive.roundToInt()
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_alert_window), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.settings_alert_window_value, start, end),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        RangeSlider(
+            value = draft,
+            onValueChange = { draft = it },
+            valueRange = 0f..AlertSettings.HOURS_PER_DAY.toFloat(),
+            steps = AlertSettings.HOURS_PER_DAY - 1, // one tick per hour
+            onValueChangeFinished = {
+                if (start < end) onCommit(settings.copy(windowStartHour = start, windowEndHour = end)) else draft = saved
+            },
+        )
+        Text(
+            stringResource(R.string.settings_alert_window_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

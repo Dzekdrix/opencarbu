@@ -1,6 +1,8 @@
 package fr.opencarbu
 
+import android.content.Intent
 import android.graphics.Color
+import fr.opencarbu.data.PriceAlertChecker
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -11,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import fr.opencarbu.ui.MainViewModel
 import fr.opencarbu.ui.map.MapScreen
+import fr.opencarbu.ui.menu.DebugAlertActions
 import fr.opencarbu.ui.menu.MenuActions
 import fr.opencarbu.ui.theme.OpenCarbuTheme
 
@@ -23,6 +26,20 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     /** Each time the app comes to the screen (launch, or return from the background). */
+    /** A notification was tapped while the app was already open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFromNotification(intent)
+    }
+
+    /** Shows the station and fuel of a price-alert notification, if [intent] comes from one. */
+    private fun openFromNotification(intent: Intent?) {
+        val stationId = intent?.getLongExtra(PriceAlertChecker.EXTRA_STATION_ID, -1L) ?: return
+        if (stationId < 0) return
+        viewModel.openFromNotification(stationId, intent.getStringExtra(PriceAlertChecker.EXTRA_FUEL))
+        intent.removeExtra(PriceAlertChecker.EXTRA_STATION_ID) // handled once
+    }
+
     override fun onStart() {
         super.onStart()
         viewModel.onAppOpened()
@@ -30,6 +47,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Opened by tapping a price-alert notification (not on a re-creation, e.g. a rotation: already handled).
+        if (savedInstanceState == null) openFromNotification(intent)
         // The map goes behind the system bars (Android 15 does this for every app; this does it on older
         // versions too). Both bars are transparent; the translucent tint that keeps the status bar icons
         // readable over the map is drawn by MapScreen (it follows the theme colour). With 3-button
@@ -53,6 +72,12 @@ class MainActivity : ComponentActivity() {
             onHistoryClear = viewModel::clearHistory,
             onHistoryExport = viewModel::exportHistory,
             onHistoryImport = viewModel::importHistory,
+            onAlertSettingsChanged = viewModel::setAlertSettings,
+            debugAlerts = DebugAlertActions(
+                simulateShortage = viewModel::debugSimulateShortage,
+                shiftRememberedPrices = viewModel::debugShiftRememberedPrices,
+                checkNow = viewModel::debugCheckAlertsNow,
+            ),
         )
         setContent {
             OpenCarbuTheme {
@@ -78,6 +103,7 @@ class MainActivity : ComponentActivity() {
                     cachedRoadDistances = viewModel::cachedRoadDistances,
                     onNearestChosen = viewModel::onNearestChosen,
                     onToggleFavorite = viewModel::toggleFavorite,
+                    onToggleAlert = viewModel::toggleAlert,
                     onFavoriteChosen = viewModel::onFavoriteChosen,
                     onPriceHistory = viewModel::priceHistory,
                     menuActions = menuActions,

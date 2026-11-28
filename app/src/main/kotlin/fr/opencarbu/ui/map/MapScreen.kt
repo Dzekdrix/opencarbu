@@ -47,6 +47,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.filter
 import androidx.lifecycle.Lifecycle
 import fr.opencarbu.R
 import fr.opencarbu.domain.model.BoundingBox
@@ -89,6 +92,9 @@ import fr.opencarbu.ui.menu.MenuPageHost
 
 /** The loading arrow is twice as wide as a map button (40 dp). */
 private val LOADING_ARROW_SIZE = 80.dp
+
+/** The sheet counts as shown once its top edge is at least this far above the bottom of the screen. */
+private val SHEET_MIN_VISIBLE = 48.dp
 
 /** Wait this long after the sheet's edge last moved before centring the station. */
 private const val SHEET_SETTLE_MILLIS = 150L
@@ -124,6 +130,7 @@ fun MapScreen(
     cachedRoadDistances: (GeoPoint, List<Long>) -> List<RouteResult?>?,
     onNearestChosen: (Station) -> Unit,
     onToggleFavorite: (FavoriteRefuel) -> Unit,
+    onToggleAlert: (FavoriteRefuel) -> Unit,
     onFavoriteChosen: (Station, FuelType) -> Unit,
     onPriceHistory: suspend (Long, FuelType, Long) -> List<PricePoint>,
     menuActions: MenuActions,
@@ -159,8 +166,23 @@ fun MapScreen(
     var sheetTop by remember { mutableStateOf<Int?>(null) }
     // True when the station was picked from the nearest list (the map may be far away): zoom in on it.
     var zoomInOnStation by rememberSaveable { mutableStateOf(false) }
+
+    // A tapped notification shows its station: close the pages over the map and zoom in on it like a station picked
+    // in a list. The last request handled is saved, so a rotation does not close the pages again.
+    var handledShowRequests by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(state.showStationRequests) {
+        if (state.showStationRequests == handledShowRequests) return@LaunchedEffect
+        handledShowRequests = state.showStationRequests
+        menuPage = null
+        searchOpen = false
+        nearestOpen = false
+        favoritesOpen = false
+        zoomInOnStation = true
+    }
     var stationFocus by remember { mutableStateOf<StationFocus?>(null) }
     val centerOnStation = state.display.centerOnStation
+    val rootView = LocalView.current
+    val density = LocalDensity.current
     // `sheetTop` is only read inside snapshotFlow, never in composition: it changes on every frame while
     // the sheet slides in, and reading it here would recompose this whole screen each time.
     LaunchedEffect(selectedStation?.id, centerOnStation) {
@@ -174,7 +196,10 @@ fun MapScreen(
         }
         // One move per station: wait for the sheet's top edge to stop moving, then go once.
         var focused = false
-        snapshotFlow { sheetTop }.filterNotNull().collectLatest { top ->
+        // A sheet still below the screen is not there yet: opened from a notification, it waits there for a moment
+        // before sliding in, and measuring it then would put the station in the middle of the whole screen, under it.
+        val hiddenBelow = rootView.height - with(density) { SHEET_MIN_VISIBLE.roundToPx() }
+        snapshotFlow { sheetTop }.filterNotNull().filter { it < hiddenBelow }.collectLatest { top ->
             if (focused) return@collectLatest
             delay(SHEET_SETTLE_MILLIS) // cancelled, and restarted, if the edge moves again meanwhile
             stationFocus = StationFocus(
@@ -235,6 +260,8 @@ fun MapScreen(
                 onPriceHistory = onPriceHistory,
                 favorites = state.favorites,
                 onToggleFavorite = onToggleFavorite,
+                alerts = state.alerts,
+                onToggleAlert = onToggleAlert,
                 onTopEdgeChanged = { sheetTop = it },
                 onDismiss = onStationDismissed,
             )
@@ -320,6 +347,8 @@ fun MapScreen(
                 onRoadDistances = onRoadDistances,
                 cachedRoadDistances = cachedRoadDistances,
                 onRemove = onToggleFavorite,
+                alerts = state.alerts,
+                onToggleAlert = onToggleAlert,
                 // Shown like a station picked in the nearest list: the map zooms in on it if far.
                 onChosen = { station, fuel -> favoritesOpen = false; zoomInOnStation = true; onFavoriteChosen(station, fuel) },
                 onClose = { favoritesOpen = false },

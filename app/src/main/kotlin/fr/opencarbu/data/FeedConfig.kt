@@ -18,6 +18,17 @@ object FeedConfig {
     val url: String = EXPORT_URL + "?select=" + StationMapper.requestedColumns.joinToString(",")
 
     /**
+     * [url] restricted to the stations [stationIds] (`where=id in (…)`): what the dedicated price-alert job
+     * downloads, a few hundred bytes instead of several MB. Same server, same columns, same JSON format, so the
+     * same parser reads it.
+     */
+    fun urlForStations(stationIds: Collection<Long>): String {
+        require(stationIds.isNotEmpty()) { "No station to ask for" }
+        val where = "id in (" + stationIds.sorted().joinToString(", ") + ")"
+        return url + "&where=" + java.net.URLEncoder.encode(where, "UTF-8").replace("+", "%20")
+    }
+
+    /**
      * Reference file of station names and brands (CSV, built from OpenStreetMap, ODbL; published
      * by Chiffrex on data.gouv.fr). The `/datasets/r/<id>` link always redirects to the latest
      * version of the file; OkHttp follows the redirect.
@@ -35,5 +46,5 @@ object FeedConfig {
         (java.net.URI(url).host ?: url).removePrefix("www.")
 
     /** Identifies the app to the server, as good API citizens do. */
-    const val USER_AGENT = "OpenCarbu/0.21.4 (open-source Android app)"
+    const val USER_AGENT = "OpenCarbu/0.23.0 (open-source Android app)"
 }

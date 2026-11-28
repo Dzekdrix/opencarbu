@@ -18,8 +18,8 @@ import java.io.File
  * The optional daily refresh in the background. No service runs permanently: the system's job
  * scheduler wakes the app about once a day, at a moment of its choosing (so that several apps'
  * jobs share one wake-up), when the network condition holds and the battery is not low. The job
- * downloads the prices, keeps them as the cache the app opens with, and records the price changes
- * when the history is on. It takes a few seconds.
+ * downloads the prices, keeps them as the cache the app opens with, records the price changes
+ * when the history is on and checks the price alerts. It takes a few seconds.
  */
 class DailyRefreshJobService : JobService() {
 
@@ -106,6 +106,8 @@ class DailyRefreshJobService : JobService() {
             val download = BackgroundRefreshRule.shouldDownload(fetchedAt, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
             if (download) {
                 val snapshot = repository.refresh()
+                // The price alerts are checked against every download of the whole feed.
+                runCatching { PriceAlertChecker.check(context, snapshot.stations) }
                 val settings = HistorySettingsPreference.read(prefs)
                 if (settings.historyEnabled) {
                     PriceHistoryStore.get(context).recordFrom(snapshot.stations, settings.retentionCutoff(System.currentTimeMillis()))

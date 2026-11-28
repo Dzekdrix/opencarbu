@@ -1,0 +1,3 @@
+• Alertes de prix : une cloche à côté du cœur d'un ravitaillement en favori envoie une notification en cas de pénurie, de retour ou de changement de prix (station, ville, carburant, nouveau prix).
+• Vérifiées à chaque téléchargement des prix ; une tâche dédiée facultative (Paramètres > Données) vérifie aussi toutes les quelques heures dans une plage horaire, en ne téléchargeant que les stations sous alerte.
+• Toucher une notification ouvre la station sur la carte.

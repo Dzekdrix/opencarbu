@@ -225,8 +225,8 @@
     <string name="settings_background_last_run_skipped">Last background run on %1$s at %2$s: prices already up to date, nothing downloaded</string>
     <string name="info_src_flight_title">Bird flight speeds — Alerstam et al. 2007</string>
     <string name="info_src_flight_body">The flying time on the bird line of a station sheet estimates each bird\'s cruising speed from its body mass (speed = 15.9 × mass^0.13, in m/s and kg, kept within 8–23 m/s), after T. Alerstam, M. Rosén, J. Bäckman, P. G. P. Ericson and O. Hellgren (2007), “Flight speeds among bird species: allometric and phylogenetic effects”, PLoS Biology 5(8): e197. Bird masses come from Wikidata (CC0).</string>
-    <string name="info_src_symbols_title">Heart icons — Material Symbols</string>
-    <string name="info_src_symbols_body">The heart icons of the favourite refuels come from Google\'s Material Symbols, published under the Apache 2.0 licence.</string>
+    <string name="info_src_symbols_title">Heart and bell icons — Material Symbols</string>
+    <string name="info_src_symbols_body">The heart and bell icons of the favourite refuels and their alerts come from Google\'s Material Symbols, published under the Apache 2.0 licence.</string>
     <string name="history_step_from">From %1$s</string>
     <string name="history_step_to">to %1$s</string>
     <string name="history_step_since">Since %1$s</string>
@@ -244,4 +244,26 @@
     <string name="favorites_remove_body">%1$s at this station will no longer be in your favourite refuels.</string>
     <string name="favorites_remove_confirm">Remove</string>
     <string name="favorites_remove_cancel">Cancel</string>
+    <string name="alert_add">Switch on the alert (shortage, back in stock, price change)</string>
+    <string name="alert_remove">Switch off the alert</string>
+    <string name="alert_text_shortage">%1$s: Shortage</string>
+    <string name="alert_text_back">%1$s: available again, %2$s</string>
+    <string name="alert_text_changed">%1$s: %2$s (was %3$s)</string>
+    <string name="alert_channel_name">Price alerts</string>
+    <string name="alert_channel_description">Shortage, return or price change of a favourite refuel whose alert is on.</string>
+    <string name="alert_notifications_blocked">Notifications are blocked: the alert is saved but cannot warn you. Allow OpenCarbu\'s notifications in Android\'s settings.</string>
+    <string name="favorites_remove_alert_too">Its alert will be switched off too.</string>
+    <string name="settings_alert_job">Dedicated job for the alerts</string>
+    <string name="settings_alert_job_help">Price alerts are always checked with each download of the prices (app opening, background refresh). When on, this job also checks them regularly, downloading only the stations with an alert (a few hundred bytes, mobile data included).</string>
+    <string name="settings_alert_interval">Check every</string>
+    <string name="settings_alert_window">Hours</string>
+    <string name="settings_alert_window_value">%1$d h – %2$d h</string>
+    <string name="settings_alert_window_help">Checks only happen between these hours: no notification at night. Android may shift them a little (power saving).</string>
+    <string name="settings_alert_none">No alert is on, so the job does not run. Switch an alert on with the bell of a favourite refuel.</string>
+    <string name="settings_alert_last_check">Alerts last checked: %1$s</string>
+    <string name="settings_alert_debug_title">Alert tests (development build)</string>
+    <string name="settings_alert_debug_help">These buttons act on the refuels whose alert is on, to bring up each kind of notification.</string>
+    <string name="settings_alert_debug_shortage">Simulate a shortage</string>
+    <string name="settings_alert_debug_shift">Skew the remembered prices (+0.010 €)</string>
+    <string name="settings_alert_debug_check">Check now (real prices)</string>
 </resources>

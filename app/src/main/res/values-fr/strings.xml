@@ -225,8 +225,8 @@
     <string name="settings_background_last_run_skipped">Dernière exécution en arrière-plan le %1$s à %2$s : prix déjà à jour, rien téléchargé</string>
     <string name="info_src_flight_title">Vitesse de vol des oiseaux — Alerstam et al. 2007</string>
     <string name="info_src_flight_body">Le temps de vol de la ligne de l\'oiseau, sur la fiche d\'une station, estime la vitesse de croisière de chaque oiseau à partir de sa masse (vitesse = 15,9 × masse^0,13, en m/s et kg, bornée entre 8 et 23 m/s), d\'après T. Alerstam, M. Rosén, J. Bäckman, P. G. P. Ericson et O. Hellgren (2007), « Flight speeds among bird species: allometric and phylogenetic effects », PLoS Biology 5(8) : e197. Les masses des oiseaux viennent de Wikidata (CC0).</string>
-    <string name="info_src_symbols_title">Icônes de cœur — Material Symbols</string>
-    <string name="info_src_symbols_body">Les icônes de cœur des ravitaillements en favoris viennent des Material Symbols de Google, publiés sous licence Apache 2.0.</string>
+    <string name="info_src_symbols_title">Icônes de cœur et de cloche — Material Symbols</string>
+    <string name="info_src_symbols_body">Les icônes de cœur et de cloche des ravitaillements en favoris et de leurs alertes viennent des Material Symbols de Google, publiés sous licence Apache 2.0.</string>
     <string name="history_step_from">Du %1$s</string>
     <string name="history_step_to">au %1$s</string>
     <string name="history_step_since">Depuis le %1$s</string>
@@ -244,4 +244,26 @@
     <string name="favorites_remove_body">Le %1$s de cette station ne fera plus partie de vos ravitaillements en favoris.</string>
     <string name="favorites_remove_confirm">Retirer</string>
     <string name="favorites_remove_cancel">Annuler</string>
+    <string name="alert_add">Activer l\'alerte (pénurie, retour, changement de prix)</string>
+    <string name="alert_remove">Désactiver l\'alerte</string>
+    <string name="alert_text_shortage">%1$s : Pénurie</string>
+    <string name="alert_text_back">%1$s : à nouveau disponible, %2$s</string>
+    <string name="alert_text_changed">%1$s : %2$s (avant %3$s)</string>
+    <string name="alert_channel_name">Alertes de prix</string>
+    <string name="alert_channel_description">Pénurie, retour ou changement de prix d\'un ravitaillement en favori dont l\'alerte est activée.</string>
+    <string name="alert_notifications_blocked">Les notifications sont bloquées : l\'alerte est enregistrée mais ne pourra pas vous prévenir. Autorisez les notifications d\'OpenCarbu dans les réglages d\'Android.</string>
+    <string name="favorites_remove_alert_too">Son alerte sera aussi désactivée.</string>
+    <string name="settings_alert_job">Tâche dédiée pour les alertes</string>
+    <string name="settings_alert_job_help">Les alertes de prix sont toujours vérifiées à chaque téléchargement des prix (ouverture de l\'application, actualisation en arrière-plan). Activée, cette tâche les vérifie aussi régulièrement en ne téléchargeant que les stations sous alerte (quelques centaines d\'octets, données mobiles comprises).</string>
+    <string name="settings_alert_interval">Fréquence de vérification</string>
+    <string name="settings_alert_window">Plage horaire</string>
+    <string name="settings_alert_window_value">%1$d h – %2$d h</string>
+    <string name="settings_alert_window_help">Les vérifications n\'ont lieu qu\'entre ces heures : aucune notification la nuit. Android peut les décaler un peu (économie d\'énergie).</string>
+    <string name="settings_alert_none">Aucune alerte activée : la tâche ne tourne pas. Activez une alerte avec la cloche d\'un ravitaillement en favori.</string>
+    <string name="settings_alert_last_check">Dernière vérification des alertes : %1$s</string>
+    <string name="settings_alert_debug_title">Test des alertes (version de développement)</string>
+    <string name="settings_alert_debug_help">Ces boutons agissent sur les ravitaillements dont l\'alerte est activée, pour faire apparaître chaque type de notification.</string>
+    <string name="settings_alert_debug_shortage">Simuler une pénurie</string>
+    <string name="settings_alert_debug_shift">Fausser les prix mémorisés (+0,010 €)</string>
+    <string name="settings_alert_debug_check">Vérifier maintenant (prix réels)</string>
 </resources>

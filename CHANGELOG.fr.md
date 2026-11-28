@@ -3,6 +3,14 @@
 Les plus récentes d'abord. Les numéros suivent `versionName` ; chaque journal F-Droid est dans
 `fastlane/metadata/android/<langue>/changelogs/<versionCode>.txt`.
 
+## 0.23.0 (versionCode 57)
+- Alertes de prix : une cloche à côté du cœur d'un ravitaillement en favori (fiche station et liste des favoris) active
+  une notification Android en cas de pénurie, de retour après une pénurie ou de changement de prix, avec la station, la
+  ville, le carburant et le nouveau prix (« Pénurie » en cas de pénurie). Vérifiées à chaque téléchargement des prix ;
+  une tâche dédiée facultative (Paramètres > Données) vérifie aussi toutes les quelques heures dans une plage horaire
+  choisie, en ne téléchargeant que les stations sous alerte.
+- Versions de développement : boutons de test pour faire apparaître chaque type de notification d'alerte.
+
 ## 0.22.0 (versionCode 56)
 - Ravitaillements en favoris : un cœur à côté de chaque carburant de la fiche station enregistre ce carburant de cette
   station ; un nouveau bouton cœur sur la carte les liste par distance, comme les stations les plus proches, avec

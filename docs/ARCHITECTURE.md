@@ -159,7 +159,7 @@ notice says so. Tapping a row closes the page and opens the station (`onNearestC
 
 On the station sheet, each fuel name carries a small heart at its top right (Material Symbols "heart plus", outline,
 when the fuel is not a favourite; "heart smile", filled in the theme colour, when it is; vector drawables in
-`res/drawable`, Apache 2.0, credited in Info). Tapping it adds or removes that fuel *of that station*
+`res/drawable`, Apache 2.0, credited in Info; a favourite also gets an alert bell, see "Price alerts"). Tapping it adds or removes that fuel *of that station*
 (`FavoriteRefuel(stationId, fuel)`, `MainViewModel.toggleFavorite`). The heart takes little room in the line but has a
 36 dp touch area. The favourites are saved in the `settings` preferences as a string set (`FavoritesPreference`,
 key `favorite_refuels`, one `"1000001:DIESEL"` per favourite: the fuel by its name, never its ordinal); "reset all"
@@ -177,10 +177,48 @@ city, with the fill-up cost only and a notice. Tapping a line closes the page, s
 the station (zoomed in if far, like the nearest list, `onFavoriteChosen`); the heart at the end of a line removes the
 favourite after a confirmation (the only way to remove a fuel that no longer appears on the sheet).
 
+## Price alerts
+
+A favourite refuel can have a price alert. On the station sheet a bell follows the heart of each *favourite* fuel
+(none for the others); in the favourites list it sits to the right of the heart. Material Symbols "notification add"
+(outline) when off, "notifications active" (filled, theme colour) when on. The alerts are saved like the favourites,
+under their own key (`FavoritesPreference.KEY_ALERTS`), and are always a subset of them: removing a favourite removes
+its alert (the confirmation says so). Switching the first alert on asks for the notification permission on Android 13+
+(`POST_NOTIFICATIONS`, `ui/favorites/AlertToggle`); if it is refused, the alert is kept and a message explains that it
+cannot notify. Nothing is asked at startup.
+
+**What is notified** (`domain/alerts/PriceAlerts.evaluate`, pure and tested). Each alert remembers what it saw last
+(`AlertSnapshot`: price in thousandths of a euro or "unavailable", plus the station's name and city to label the
+notification, since a background check has no names file). Price → no price: shortage; no price → price: back in
+stock with the new price; another price: price change (new and old price). The first sighting (alert just switched on)
+only records the starting point; a station missing from the data says nothing and keeps its snapshot. One Android
+notification per refuel ("Price alerts" channel), title "name · city", text "Diesel: Shortage", "Diesel: available
+again, 2.015€/L" or "Diesel: 2.015€/L (was 1.994€/L)"; tapping it opens the app on that station with that fuel on the
+map (`MainActivity.onNewIntent`), closing any page over the map and zooming in like a station picked from a list
+(`UiState.showStationRequests`). `data/PriceAlertChecker` runs a check: reads the alerts and snapshots from the
+`settings` preferences, evaluates, saves (`commit`), notifies; a lock keeps two checks apart (same process).
+
+**When it is checked.** After every download of the whole feed: by the app (`MainViewModel.download`, with the names
+file's labels) and by the daily background job. Optionally (Settings > Data > "Dedicated job for the alerts", off by
+default), `data/AlertJobService` also checks in between: it downloads only the alerted stations from the same export
+endpoint with `where=id in (…)` (`FeedConfig.urlForStations`, a few hundred bytes, so any network is accepted), every
+1 to 12 h (3 h by default) and only inside a daily window (7:00–20:00 by default, two-thumb slider; `AlertSettings`,
+`AlertSettingsPreference`). It is a chain of one-off `JobScheduler` jobs rather than a periodic one, because a
+periodic job cannot be kept inside the window: each run schedules the next at `AlertSettings.nextRunAt` (pure,
+tested), the phone is never woken at night, and the app re-links the chain at each opening if it broke. No job is
+scheduled while no alert is on. Settings shows when the alerts were last checked.
+
+**Testing in a development build.** Settings > Data shows three buttons in debuggable builds only: "Simulate a
+shortage" (checks the alerts against the prices with the alerted fuels removed: a shortage notification each), "Skew
+the remembered prices (+0.010 €)" (the next check, by any source, notifies a price change) and "Check now (real
+prices)" (after a simulated shortage: "available again"). The dedicated job can be run at once with
+`adb shell cmd jobscheduler run -f fr.opencarbu.debug 4202`.
+
 ## Map behaviour around the station sheet, and loading
 
 - **Sheet and camera**: when a sheet opens, `StationSheet` reports the y of its top edge (`onTopEdgeChanged`,
-  minus the 48 dp drag handle). Once it has stopped moving (150 ms), `MapScreen` builds a `StationFocus` and
+  minus the 48 dp drag handle). Once it has stopped moving (150 ms; positions where the sheet is still below the
+  screen are ignored: opened from a notification, it waits there for a moment before sliding in), `MapScreen` builds a `StationFocus` and
   `StationMapController.focusStation` moves the camera so the station sits in the middle of the map part above
   the sheet (camera centre shifted south by the right number of pixels, converted to degrees of latitude using a scale measured on the map itself, so it is right at any screen density; zoom kept,
   or brought to 10 when the station was chosen from the nearest list). Closing the sheet moves nothing: the map stays where it is.
@@ -281,7 +319,7 @@ A burger button (three drawn bars, top right under the fuel selector) opens a sm
 
 - **Info**: number of stations loaded, download date, and the sources and licences (data.economie.gouv.fr —
   Open Licence 2.0; OpenFreeMap / OpenMapTiles; OpenStreetMap — ODbL; MapLibre — BSD; OpenCarbu — AGPLv3).
-  Tapping a source opens its website (the sources include the icon's duck: SVG Repo, CC0; the heart icons: Material Symbols, Apache 2.0; and the study behind the bird's flying time: Alerstam et al. 2007, linked by its DOI). Under the sources, a **Performance** section: for the prices feed and the names
+  Tapping a source opens its website (the sources include the icon's duck: SVG Repo, CC0; the heart and bell icons: Material Symbols, Apache 2.0; and the study behind the bird's flying time: Alerstam et al. 2007, linked by its DOI). Under the sources, a **Performance** section: for the prices feed and the names
   feed, how long the last successful download took (`FeedTiming`: server response time = request sent to headers
   received, and total time to the last byte written; measured by `OkHttpFeedDownloader.onTimed`, kept in the `settings`
   preferences by `FeedTimingPreference`, so it survives restarts; the background job records the prices feed too), and

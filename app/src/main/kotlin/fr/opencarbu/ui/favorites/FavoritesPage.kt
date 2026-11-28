@@ -1,6 +1,7 @@
 package fr.opencarbu.ui.favorites
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,6 +107,9 @@ fun FavoritesPage(
     onRoadDistances: suspend (GeoPoint, List<Pair<Long, GeoPoint>>) -> List<RouteResult?>,
     cachedRoadDistances: (GeoPoint, List<Long>) -> List<RouteResult?>?,
     onRemove: (FavoriteRefuel) -> Unit,
+    /** The favourites whose price alert is on, and how to switch one (bell at the end of each line). */
+    alerts: Set<FavoriteRefuel>,
+    onToggleAlert: (FavoriteRefuel) -> Unit,
     onChosen: (Station, FuelType) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -165,6 +169,7 @@ fun FavoritesPage(
         }
     }
 
+    val toggleAlert = rememberAlertToggle(alerts, onToggleAlert)
     // The favourite whose removal awaits confirmation.
     var toRemove by remember { mutableStateOf<FavoriteRefuel?>(null) }
 
@@ -225,6 +230,8 @@ fun FavoritesPage(
                             identity = names[entry.favorite.stationId],
                             onClick = entry.station?.let { station -> { onChosen(station, entry.favorite.fuel) } },
                             onRemove = { toRemove = entry.favorite },
+                            isAlert = entry.favorite in alerts,
+                            onToggleAlert = { toggleAlert(entry.favorite) },
                         )
                         HorizontalDivider()
                     }
@@ -237,7 +244,11 @@ fun FavoritesPage(
         AlertDialog(
             onDismissRequest = { toRemove = null },
             title = { Text(stringResource(R.string.favorites_remove_title)) },
-            text = { Text(stringResource(R.string.favorites_remove_body, stringResource(favorite.fuel.labelRes))) },
+            text = {
+                val body = stringResource(R.string.favorites_remove_body, stringResource(favorite.fuel.labelRes))
+                // Removing the favourite also switches its alert off: say so when there is one.
+                Text(if (favorite in alerts) body + "\n\n" + stringResource(R.string.favorites_remove_alert_too) else body)
+            },
             confirmButton = {
                 TextButton(onClick = { onRemove(favorite); toRemove = null }) {
                     Text(stringResource(R.string.favorites_remove_confirm))
@@ -252,11 +263,18 @@ fun FavoritesPage(
 
 /**
  * One favourite: name, city, fuel and distance on the left; price (or "Unavailable"), fill-up, trip and total cost
- * on the right, as in the nearest-stations list; the heart to remove it at the end. [onClick] is null when the
- * station is no longer in the feed (there is nothing to show on the map).
+ * on the right, as in the nearest-stations list; at the end the heart to remove it and, to its right, the alert bell.
+ * [onClick] is null when the station is no longer in the feed (there is nothing to show on the map).
  */
 @Composable
-private fun FavoriteRow(entry: FavoriteEntry, identity: StationIdentity?, onClick: (() -> Unit)?, onRemove: () -> Unit) {
+private fun FavoriteRow(
+    entry: FavoriteEntry,
+    identity: StationIdentity?,
+    onClick: (() -> Unit)?,
+    onRemove: () -> Unit,
+    isAlert: Boolean,
+    onToggleAlert: () -> Unit,
+) {
     val station = entry.station
     val name = identity?.lines?.joinToString(" ")?.takeIf { it.isNotBlank() }
         ?: station?.address?.takeIf { it.isNotBlank() }
@@ -270,7 +288,7 @@ private fun FavoriteRow(entry: FavoriteEntry, identity: StationIdentity?, onClic
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
@@ -296,7 +314,7 @@ private fun FavoriteRow(entry: FavoriteEntry, identity: StationIdentity?, onClic
             }
         }
         // Capped so the cost lines never squeeze the name.
-        Column(Modifier.widthIn(max = 170.dp), horizontalAlignment = Alignment.End) {
+        Column(Modifier.widthIn(max = 150.dp), horizontalAlignment = Alignment.End) {
             val price = entry.euroPerLitre
             if (price == null) {
                 Text(
@@ -324,20 +342,34 @@ private fun FavoriteRow(entry: FavoriteEntry, identity: StationIdentity?, onClic
                 }
             }
         }
-        val removeLabel = stringResource(R.string.favorite_remove)
-        Box(
-            Modifier
-                .size(40.dp)
-                .clickable(role = Role.Button, onClickLabel = removeLabel, onClick = onRemove)
-                .semantics { contentDescription = removeLabel },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_heart_smile_filled),
-                contentDescription = null, // described by the box
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+        // Heart and bell side by side, without space between their touch areas.
+        Row {
+            RowIcon(R.drawable.ic_heart_smile_filled, active = true, label = stringResource(R.string.favorite_remove), onClick = onRemove)
+            RowIcon(
+                if (isAlert) R.drawable.ic_notifications_active_filled else R.drawable.ic_notification_add,
+                active = isAlert,
+                label = stringResource(if (isAlert) R.string.alert_remove else R.string.alert_add),
+                onClick = onToggleAlert,
             )
         }
+    }
+}
+
+/** A 36 dp tappable icon at the end of a line: in the theme colour when [active], muted otherwise. */
+@Composable
+private fun RowIcon(@DrawableRes icon: Int, active: Boolean, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null, // described by the box
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

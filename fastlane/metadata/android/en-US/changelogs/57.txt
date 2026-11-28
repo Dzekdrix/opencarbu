@@ -1,0 +1,3 @@
+• Price alerts: a bell next to the heart of a favourite refuel sends a notification on a shortage, a return or a price change (station, city, fuel, new price).
+• Checked with each download of the prices; an optional dedicated job (Settings > Data) also checks every few hours within chosen hours, downloading only the alerted stations.
+• Tapping a notification opens the station on the map.

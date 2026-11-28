@@ -16,6 +16,11 @@
     <!-- Lets the optional daily refresh (a scheduled job) survive a reboot. Asks nothing of the user. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+        Price alerts (bell on a favourite refuel). Android 13+ asks the user, only when the first alert is switched on.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -34,6 +39,12 @@
         <!-- The optional daily refresh in the background: woken by the system's job scheduler only. -->
         <service
             android:name=".data.DailyRefreshJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <!-- The optional job dedicated to the price alerts (Settings > Data): woken by the job scheduler only. -->
+        <service
+            android:name=".data.AlertJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
     </application>

@@ -5,7 +5,10 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +63,7 @@ import fr.opencarbu.domain.details.FuelRow
 import fr.opencarbu.domain.details.FuelRowStatus
 import fr.opencarbu.domain.details.StationDetailsBuilder
 import fr.opencarbu.domain.favorites.FavoriteRefuel
+import fr.opencarbu.ui.favorites.rememberAlertToggle
 import fr.opencarbu.domain.history.PricePoint
 import fr.opencarbu.domain.model.FuelType
 import fr.opencarbu.domain.model.GeoPoint
@@ -108,6 +112,10 @@ fun StationSheet(
     favorites: Set<FavoriteRefuel>,
     /** Adds or removes a fuel of this station from the favourites (tap on its heart). */
     onToggleFavorite: (FavoriteRefuel) -> Unit,
+    /** The favourites whose price alert is on, to show each favourite's bell on or off. */
+    alerts: Set<FavoriteRefuel>,
+    /** Switches the price alert of a favourite on or off (tap on its bell). */
+    onToggleAlert: (FavoriteRefuel) -> Unit,
     /** Called with the y (window coordinates) of the sheet's top edge, each time it changes (e.g. while sliding in). */
     onTopEdgeChanged: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -248,9 +256,16 @@ fun StationSheet(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
+                val toggleAlert = rememberAlertToggle(alerts, onToggleAlert)
                 for (row in details.fuels) {
                     val favorite = FavoriteRefuel(station.id, row.fuel)
-                    FuelLine(row, isFavorite = favorite in favorites, onToggleFavorite = { onToggleFavorite(favorite) })
+                    FuelLine(
+                        row,
+                        isFavorite = favorite in favorites,
+                        isAlert = favorite in alerts,
+                        onToggleFavorite = { onToggleFavorite(favorite) },
+                        onToggleAlert = { toggleAlert(favorite) },
+                    )
                 }
                 if (historyFuel != null) {
                     HorizontalDivider()
@@ -345,11 +360,11 @@ private fun PositionSource(station: Station, identity: StationIdentity?, feedPos
 }
 
 /**
- * One fuel: name (with its favourite heart at its top right) and price on the first line, the update date (or the
- * shortage) below.
+ * One fuel: name (with its favourite heart at its top right, then the alert bell for a favourite) and price on the
+ * first line, the update date (or the shortage) below.
  */
 @Composable
-private fun FuelLine(row: FuelRow, isFavorite: Boolean, onToggleFavorite: () -> Unit) {
+private fun FuelLine(row: FuelRow, isFavorite: Boolean, isAlert: Boolean, onToggleFavorite: () -> Unit, onToggleAlert: () -> Unit) {
     val priceFormat = remember {
         NumberFormat.getInstance().apply {
             minimumFractionDigits = 3
@@ -360,7 +375,24 @@ private fun FuelLine(row: FuelRow, isFavorite: Boolean, onToggleFavorite: () -> 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
                 Text(stringResource(row.fuel.labelRes), style = MaterialTheme.typography.bodyLarge)
-                FavoriteToggle(isFavorite = isFavorite, onToggle = onToggleFavorite)
+                SmallIconToggle(
+                    active = isFavorite,
+                    activeIcon = R.drawable.ic_heart_smile_filled,
+                    inactiveIcon = R.drawable.ic_heart_plus,
+                    description = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add),
+                    onToggle = onToggleFavorite,
+                )
+                // The bell only exists for a favourite: an alert is a favourite with notifications.
+                if (isFavorite) {
+                    Spacer(Modifier.width(ICON_GAP))
+                    SmallIconToggle(
+                        active = isAlert,
+                        activeIcon = R.drawable.ic_notifications_active_filled,
+                        inactiveIcon = R.drawable.ic_notification_add,
+                        description = stringResource(if (isAlert) R.string.alert_remove else R.string.alert_add),
+                        onToggle = onToggleAlert,
+                    )
+                }
             }
             Text(
                 row.euroPerLitre?.let { stringResource(R.string.sheet_price, priceFormat.format(it)) } ?: "—",
@@ -378,13 +410,19 @@ private fun FuelLine(row: FuelRow, isFavorite: Boolean, onToggleFavorite: () -> 
 }
 
 /**
- * The heart next to a fuel's name: "heart plus" (outline) while it is not a favourite, "heart smile" (filled, in the
- * theme colour) once it is. Drawn small, like an exponent, but with a larger touch area. Raised a little so the heart
- * sits at the top right of the name without making the line taller.
+ * A small on/off icon next to a fuel's name: the heart ("heart plus" outline / "heart smile" filled) or the alert bell
+ * ("notification add" outline / "notifications active" filled), in the theme colour when on. Drawn small, like an
+ * exponent, but with a larger touch area. Raised a little so it sits at the top right of the name without making the
+ * line taller.
  */
 @Composable
-private fun FavoriteToggle(isFavorite: Boolean, onToggle: () -> Unit) {
-    val description = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add)
+private fun SmallIconToggle(
+    active: Boolean,
+    @DrawableRes activeIcon: Int,
+    @DrawableRes inactiveIcon: Int,
+    description: String,
+    onToggle: () -> Unit,
+) {
     Box(
         modifier = Modifier
             // Takes only HEART_SPACE in the line, the touch area spilling over it (Compose still delivers taps there).
@@ -401,9 +439,9 @@ private fun FavoriteToggle(isFavorite: Boolean, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = painterResource(if (isFavorite) R.drawable.ic_heart_smile_filled else R.drawable.ic_heart_plus),
+            painter = painterResource(if (active) activeIcon else inactiveIcon),
             contentDescription = null, // described by the box
-            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -483,10 +521,13 @@ private fun formatDuration(minutes: Int): String =
 /** Placed in the translated sentence where the bird goes; never shown. */
 private const val BIRD_MARKER = "\u0001"
 
-/** The favourite heart: room it takes next to the fuel name, its touch area, and how much it is raised. */
-private val HEART_SPACE = 22.dp
+/** The heart and the bell: room each takes next to the fuel name, its touch area, and how much it is raised. */
+private val HEART_SPACE = 24.dp
 private val HEART_TOUCH = 36.dp
 private val HEART_RAISE = 6.dp
+
+/** Between the heart and the bell, so that their touch areas barely overlap. */
+private val ICON_GAP = 6.dp
 
 /** Height of Material 3's drag handle area (4 dp bar with 22 dp above and below). */
 private val DRAG_HANDLE_HEIGHT = 48.dp

@@ -3,6 +3,13 @@
 Newest first. Version numbers follow `versionName`; each F-Droid changelog is in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`.
 
+## 0.23.0 (versionCode 57)
+- Price alerts: a bell next to the heart of a favourite refuel (station sheet and favourites list) switches on an
+  Android notification for a shortage, a return after a shortage or a price change, with the station, city, fuel and
+  new price ("Shortage" for a shortage). Checked with each download of the prices; an optional dedicated job
+  (Settings > Data) also checks every few hours within chosen hours, downloading only the alerted stations.
+- Development builds: test buttons to bring up each kind of alert notification.
+
 ## 0.22.0 (versionCode 56)
 - Favourite refuels: a heart next to each fuel on the station sheet saves that fuel of that station; a new heart button
   on the map lists them by distance, like the nearest stations, with "Unavailable" when the fuel has no price any more.

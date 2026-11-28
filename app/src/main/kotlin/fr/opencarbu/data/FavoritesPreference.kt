@@ -10,6 +10,12 @@ import fr.opencarbu.domain.favorites.FavoriteRefuel
 object FavoritesPreference {
     const val KEY = "favorite_refuels"
 
+    /**
+     * The favourites whose price alert is on, saved the same way under their own key (always a subset of the
+     * favourites: removing a favourite removes its alert).
+     */
+    const val KEY_ALERTS = "favorite_alerts"
+
     /** Unreadable entries (e.g. a fuel removed in a later version) are dropped. */
     fun fromStored(texts: Set<String>?): Set<FavoriteRefuel> =
         texts.orEmpty().mapNotNullTo(LinkedHashSet()) { FavoriteRefuel.fromStored(it) }

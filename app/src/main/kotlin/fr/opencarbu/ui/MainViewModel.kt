@@ -8,7 +8,12 @@ import androidx.lifecycle.viewModelScope
 import fr.opencarbu.R
 import fr.opencarbu.data.AddressSearcher
 import fr.opencarbu.data.DataSettingsPreference
+import fr.opencarbu.data.AlertJobService
+import fr.opencarbu.data.AlertSettingsPreference
 import fr.opencarbu.data.FavoritesPreference
+import fr.opencarbu.data.PriceAlertChecker
+import fr.opencarbu.domain.alerts.AlertSettings
+import fr.opencarbu.domain.alerts.PriceAlerts
 import fr.opencarbu.domain.favorites.FavoriteRefuel
 import fr.opencarbu.data.GeoplatformAddressSearcher
 import fr.opencarbu.data.FuelPreference
@@ -108,6 +113,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             defaultFuel = defaultFuel,
             legendExpanded = prefs.getBoolean(KEY_LEGEND_EXPANDED, true), // never saved = first launch = open
             favorites = FavoritesPreference.fromStored(prefs.getStringSet(FavoritesPreference.KEY, null)),
+            alerts = FavoritesPreference.fromStored(prefs.getStringSet(FavoritesPreference.KEY_ALERTS, null)),
+            alertSettings = AlertSettingsPreference.read(prefs),
             selectedFuel = FuelPreference.startupFuel(defaultFuel, prefs.getString(FuelPreference.KEY, null)),
             pricing = PricingSettingsPreference.fromStored(
                 maxPriceAgeDays = prefs.getInt(PricingSettingsPreference.KEY_MAX_PRICE_AGE_DAYS, 0),
@@ -202,9 +209,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { loadBirds() }
         viewModelScope.launch { recomputeMapDataOnChanges() }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { DailyRefreshJobService.apply(application, mutableState.value.history) }
+            withContext(Dispatchers.IO) {
+                DailyRefreshJobService.apply(application, mutableState.value.history)
+                AlertJobService.apply(application) // re-links the dedicated alert job's chain if it ever broke
+            }
             refreshHistorySize()
             refreshBackgroundDate()
+            refreshAlertCheckDate()
         }
     }
 
@@ -455,6 +466,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val updated = if (favorite in current) current - favorite else current + favorite
         mutableState.update { it.copy(favorites = updated) }
         prefs.edit().putStringSet(FavoritesPreference.KEY, FavoritesPreference.toStored(updated)).apply()
+        // An alert lives on its favourite: removing the favourite removes the alert.
+        if (favorite !in updated && favorite in mutableState.value.alerts) toggleAlert(favorite)
+    }
+
+    /**
+     * The bell of a favourite refuel was tapped: switch its price alert on or off. Only favourites can have an
+     * alert. Switching one on records the current price at once, so the very next change is notified.
+     */
+    fun toggleAlert(favorite: FavoriteRefuel) {
+        val current = mutableState.value.alerts
+        val updated = when {
+            favorite in current -> current - favorite
+            favorite in mutableState.value.favorites -> current + favorite
+            else -> return
+        }
+        mutableState.update { it.copy(alerts = updated) }
+        // commit(): the check below and the dedicated job read the alerts back from the saved settings.
+        prefs.edit().putStringSet(FavoritesPreference.KEY_ALERTS, FavoritesPreference.toStored(updated)).commit()
+        viewModelScope.launch {
+            checkAlerts(mutableState.value.feedStations)
+            withContext(Dispatchers.IO) { AlertJobService.apply(getApplication()) }
+        }
+    }
+
+    /** The user changed how alerts are checked (Settings > Data). */
+    fun setAlertSettings(newSettings: AlertSettings) {
+        mutableState.update { it.copy(alertSettings = newSettings) }
+        AlertSettingsPreference.write(prefs, newSettings)
+        viewModelScope.launch(Dispatchers.IO) { AlertJobService.apply(getApplication(), reschedule = true) }
+    }
+
+    /**
+     * Checks the price alerts against [stations] (an empty list, before the first prices, checks nothing) and
+     * notifies the changes. The station names known to the app label the notifications.
+     */
+    private suspend fun checkAlerts(stations: List<Station>) {
+        val state = mutableState.value
+        if (stations.isEmpty() || state.alerts.isEmpty()) return
+        val byId = stations.associateBy { it.id }
+        val labels = state.alerts.mapNotNull { alert ->
+            val station = byId[alert.stationId] ?: return@mapNotNull null
+            val identity = state.stationNames[alert.stationId]
+            val name = identity?.lines?.joinToString(" ")?.takeIf { it.isNotBlank() } ?: station.address
+            val city = identity?.city?.takeIf { it.isNotBlank() } ?: station.city
+            alert to (name to city)
+        }.toMap()
+        withContext(Dispatchers.IO) {
+            try {
+                PriceAlertChecker.check(getApplication(), stations, labels)
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Alerts are a bonus: a storage problem must never look like a failed price download.
+            }
+        }
+        refreshAlertCheckDate()
+    }
+
+    private suspend fun refreshAlertCheckDate() {
+        val last = withContext(Dispatchers.IO) { PriceAlertChecker.lastCheckMillis(getApplication()) }
+        mutableState.update { it.copy(alertLastCheckMillis = last) }
+    }
+
+    /** Development builds: notify a shortage of every alerted fuel now, as if they were all out of stock. */
+    fun debugSimulateShortage() {
+        viewModelScope.launch {
+            checkAlerts(PriceAlerts.withShortage(mutableState.value.feedStations, mutableState.value.alerts))
+        }
+    }
+
+    /** Development builds: shift the remembered prices so that the next check (any source) notifies a change. */
+    fun debugShiftRememberedPrices() {
+        viewModelScope.launch(Dispatchers.IO) { PriceAlertChecker.debugShiftSavedPrices(getApplication(), DEBUG_PRICE_SHIFT) }
+    }
+
+    /** Development builds: check the alerts now against the prices on the phone (e.g. "back in stock" after a fake shortage). */
+    fun debugCheckAlertsNow() {
+        viewModelScope.launch { checkAlerts(mutableState.value.feedStations) }
+    }
+
+    /** A notification was tapped: show its station, with its fuel on the map. */
+    fun openFromNotification(stationId: Long, fuelName: String?) {
+        FuelType.entries.firstOrNull { it.name == fuelName }?.let { if (it != mutableState.value.selectedFuel) selectFuel(it) }
+        mutableState.update { it.copy(selectedStationId = stationId, showStationRequests = it.showStationRequests + 1) }
     }
 
     /**
@@ -551,6 +644,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         setDataSettings(DataSettings())
         setHistorySettings(HistorySettings()) // the recorded prices stay; only the settings go back to off
         setDefaultFuel(null)
+        setAlertSettings(AlertSettings()) // the alerts themselves, like the favourites, stay
     }
 
     /**
@@ -564,6 +658,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { downloadIfStale() }
         viewModelScope.launch { refreshNamesIfStale() }
         viewModelScope.launch { refreshBackgroundDate() }
+        viewModelScope.launch { refreshAlertCheckDate() } // the dedicated job may have run meanwhile
     }
 
     /** The user tapped a station dot: open its sheet. */
@@ -758,6 +853,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val snapshot = withContext(Dispatchers.IO) { repository.refresh() }
             mutableState.update { it.withSnapshot(snapshot).copy(isRefreshing = false) }
             recordHistory(snapshot)
+            checkAlerts(snapshot.stations)
         } catch (e: CancellationException) {
             throw e // never swallow coroutine cancellation
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -780,6 +876,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val KEY_LEGEND_EXPANDED = "legend_expanded"
         const val ROUTE_CACHE_SIZE = 50
+
+        /** What the "fake price change" test button adds to the remembered prices: one cent. */
+        const val DEBUG_PRICE_SHIFT = 10
 
         /** The public routing server asks for at most one request per second. */
         const val MIN_ROUTE_REQUEST_SPACING_MILLIS = 1_100L

@@ -1,5 +1,6 @@
 package fr.opencarbu.ui.menu
 
+import fr.opencarbu.domain.alerts.AlertSettings
 import fr.opencarbu.domain.model.DataSettings
 import fr.opencarbu.domain.model.FuelType
 import fr.opencarbu.domain.model.HistorySettings
@@ -26,6 +27,19 @@ class MenuActions(
     val onRefresh: () -> Unit,
     val onRefreshNames: () -> Unit,
     val onResetAll: () -> Unit,
+    val onAlertSettingsChanged: (AlertSettings) -> Unit,
+    /** Test buttons of the price alerts, shown in development builds only. */
+    val debugAlerts: DebugAlertActions,
+)
+
+/** What the price-alert test buttons of development builds do (see MainViewModel's debug functions). */
+class DebugAlertActions(
+    /** Notify a shortage of every alerted fuel now. */
+    val simulateShortage: () -> Unit,
+    /** Shift the remembered prices, so the next check notifies a price change. */
+    val shiftRememberedPrices: () -> Unit,
+    /** Check the alerts now against the prices on the phone. */
+    val checkNow: () -> Unit,
 )
 
 /** The pages reachable from the menu button. */

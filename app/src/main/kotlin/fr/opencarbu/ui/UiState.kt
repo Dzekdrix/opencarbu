@@ -2,6 +2,7 @@ package fr.opencarbu.ui
 
 import fr.opencarbu.domain.model.FeedTiming
 import fr.opencarbu.data.FeedSnapshot
+import fr.opencarbu.domain.alerts.AlertSettings
 import fr.opencarbu.domain.birds.Bird
 import fr.opencarbu.domain.favorites.FavoriteRefuel
 import fr.opencarbu.domain.model.BoundingBox
@@ -68,6 +69,17 @@ data class UiState(
     val backgroundLastDownloaded: Boolean? = null,
     /** The fuels of stations the user saved as "favourite refuels" (heart on the station sheet). */
     val favorites: Set<FavoriteRefuel> = emptySet(),
+    /** The favourites whose price alert is on (bell next to the heart); always a subset of [favorites]. */
+    val alerts: Set<FavoriteRefuel> = emptySet(),
+    /** How the price alerts are checked (Settings > Data). */
+    val alertSettings: AlertSettings = AlertSettings(),
+    /**
+     * Raised by one each time a notification asks to show a station: the screen then closes whatever page covers
+     * the map (menu, lists, search). A counter, not a flag, so that two taps in a row are both seen.
+     */
+    val showStationRequests: Int = 0,
+    /** When the price alerts were last checked, null if never. */
+    val alertLastCheckMillis: Long? = null,
     /** The station whose sheet is open, or null. */
     val selectedStationId: Long? = null,
     /**
