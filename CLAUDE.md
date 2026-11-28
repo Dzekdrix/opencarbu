@@ -10,9 +10,15 @@ Licence AGPLv3, minSdk 29, package `fr.opencarbu`. Échanger avec le mainteneur 
 
 ## Commandes
 - Tests unitaires (JVM, sans appareil) : `./gradlew test`
-- Installer en debug : `./gradlew installDebug`
+- Installer en debug : `./gradlew installDebug` → paquet `fr.opencarbu.debug` (« OpenCarbu dev »), installé à côté de
+  l'application publiée, avec ses propres données.
 - Release minifiée signée avec la clé debug (test uniquement, ne jamais publier) :
   `./gradlew assembleRelease -PdebugSignRelease` → `app/build/outputs/apk/release/app-release.apk`
+- Essais sur téléphone : utiliser le téléphone connecté (USB ou débogage sans fil, quelle que soit sa marque), visible
+  par `adb devices` (`adb` du SDK Android utilisé par Android Studio). Lancer une tâche tout de suite avec
+  `adb shell cmd jobscheduler run -f fr.opencarbu.debug <id>` (4201 actualisation quotidienne, 4202 alertes) ;
+  lire les préférences avec `adb shell run-as fr.opencarbu.debug cat shared_prefs/settings.xml`. Les versions debug
+  ont des boutons de test des alertes dans Paramètres > Données.
 - Liste des oiseaux : `tools/birds/build_birds.py` (requêtes Wikidata `birds*.sparql`) → `app/src/main/assets/birds.tsv`
 
 ## Règles
@@ -30,7 +36,25 @@ Licence AGPLv3, minSdk 29, package `fr.opencarbu`. Échanger avec le mainteneur 
 3. `fastlane/metadata/android/{en-US,fr-FR}/changelogs/<versionCode>.txt` (500 caractères max).
 4. Version citée dans `README.md` et `README.fr.md` (ligne « État / Status »).
 5. `docs/fdroid/fr.opencarbu.yml` (brouillon de recette F-Droid : bloc `Builds`, `CurrentVersion*`).
-6. Tag git `v<versionName>` (F-Droid construit depuis les tags : `UpdateCheckMode: Tags`).
+6. `FeedConfig.USER_AGENT` (`OpenCarbu/<versionName>`).
+7. Tag git `v<versionName>` (F-Droid construit depuis les tags : `UpdateCheckMode: Tags`).
+
+## Release de production (GitHub)
+- `./gradlew assembleRelease` (depuis le commit tagué, arbre propre) → `app-release-unsigned.apk`, puis signer avec
+  `apksigner` (build-tools) et la clé de release : elle est **hors du dépôt** (`*.jks` ignoré), le mainteneur indique
+  où ; ne jamais la copier dans le dépôt ni afficher son mot de passe (le passer par variable d'environnement,
+  `--ks-pass env:…`). Alias `opencarbu`.
+- Vérifier avec `apksigner verify --print-certs` : certificat SHA-256
+  `8bdea6f9778bc17f9332bece8341255ac95b93c39bbbb96c4ba03bea29fe1512` (sinon l'APK ne met pas à jour les installations).
+- Publier `OpenCarbu-v<versionName>.apk` dans une release GitHub du tag, description en français : changements depuis
+  la dernière release GitHub, puis le SHA256 de l'APK. `gh` n'est pas installé : release créée à la main sur le site.
+
+## Pièges connus
+## Façon de travailler
+- Le mainteneur propose des fonctions ; poser des questions dès qu'un choix lui revient (comportement, apparence,
+  réglages par défaut) plutôt que de deviner.
+- Chaque fonction est essayée avec la version dev sur un téléphone connecté, s'il y en a un, avant d'être validée.
+- Commit, tag et push seulement quand le mainteneur le demande (en général en même temps qu'une nouvelle version).
 
 ## Pièges connus
 - **Le dépôt est dans un dossier Nextcloud.** La synchronisation de `.git/` peut le corrompre (objet manquant constaté
@@ -42,5 +66,7 @@ Licence AGPLv3, minSdk 29, package `fr.opencarbu`. Échanger avec le mainteneur 
 
 ## En cours / prochaines étapes
 <!-- À mettre à jour en fin de session : état, décisions prises, ce qui reste à faire. -->
+- Dernière version : **0.23.0** (versionCode 57, alertes de prix), publiée sur GitHub avec APK signé. Releases
+  GitHub : v0.21.4 puis v0.23.0 (la 0.22.0 n'a qu'un tag).
 - Publication F-Droid en préparation : métadonnées fastlane et captures faites, recette dans `docs/fdroid/`,
-  pas encore soumise à fdroiddata. Pas encore de clé de signature de release.
+  pas encore soumise à fdroiddata.
